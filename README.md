@@ -83,8 +83,10 @@ argument to `run_msfs.bat` to send events to the simulator; other arguments are 
   mapping but keeps locked bindings).
 - **Mapping** tab: each function with the control assigned to it, functions MobiFlight handles,
   and functions with no free control. Select rows and *Lock / unlock* to pin them.
-- **Checklist** tab: every step with what to do and which of your controls does it. Click a step to
-  tick it off; *Untick all* starts over. Steps in red have no free control.
+- **Checklist** tab: every step with what to do and which of your controls does it. Steps in
+  red have no free control. ▶ marks the current phase. While the simulator runs with the same
+  aircraft, steps marked *simulator* tick themselves, in the current phase only; click the others
+  to tick them. The next phase starts when every step is ticked, or when you click its heading.
 - **Keyboard knob…**: use the rotary/volume knob on your keyboard (see below).
 - **Configure Mega pins…**: wiring for the custom-firmware Mega (see below).
 - **Use Claude AI** switch: off = templates and heuristics only.
@@ -99,6 +101,9 @@ Each plane model has one file holding its own checklists. Built-in files are in
   copy of [`cessna_172s.yaml`](src/msfs_mapper/data/aircraft/cessna_172s.yaml): `match` says which
   aircraft titles it is for, and `function` on a step is an id from `data/functions.yaml` (leave it
   out for steps you do by hand or with the mouse).
+- `when` on a step lets the window tick it from the simulator: SimConnect variables with the value,
+  or `[lowest, highest]`, that means done, e.g. `when: {LIGHT_BEACON: 1}`. Add `after_previous: true`
+  if it must wait for the step before it on the same control (pump ON, then pump OFF).
 - Stored phases replace the generic or AI-written ones, also with AI on. Phases the file doesn't
   have still come from the template or AI, and so does everything for planes without a file.
 - After adding a plane you already have a mapping for, use *Rebuild* or `map --refresh` so newly
@@ -227,6 +232,7 @@ This is an early scaffold. What works and what doesn't yet:
 | Keyboard volume knob | Key decoding, mapping and window tested; the Windows keyboard hook itself is **not yet run on Windows** |
 | Function catalog (≈40 functions, standard SimConnect key events) | Implemented |
 | Checklist templates: helicopter, piston, turboprop, jet (split throttles for 2-4 engines) | Implemented; glider missing |
+| Ticking checklist steps from the simulator | Cessna 172S only; tested with a simulated flight, **not yet against a running sim** |
 | Plane library with per-model checklists | Implemented; one plane (Cessna 172S). Title matching and the `MAGNETO1_START` starter button are **untested against a running sim** |
 | Device catalog: Alpha, Bravo, Saitek pedals, T.16000M | **Button indices from community references, unverified** — run `learn` |
 | Logitech/Saitek Pro Flight Throttle Quadrant | 3 axes + 6 buttons cataloged; indices unverified — run `learn` |

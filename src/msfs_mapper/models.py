@@ -14,6 +14,7 @@ from enum import Enum
 from typing import Literal, get_args
 
 from pydantic import BaseModel, Field, field_validator
+from pydantic.json_schema import SkipJsonSchema
 
 
 class ControlKind(str, Enum):
@@ -156,6 +157,19 @@ class ChecklistItem(BaseModel):
     challenge: str
     response: str = ""
     function: str | None = Field(default=None, description="SimFunction id this step operates")
+    # When the step counts as done: SimConnect variable -> value or [lowest, highest]; all must hold.
+    # Kept out of the schema Claude fills in, so it can't invent variables; only plane files set these.
+    when: SkipJsonSchema[dict[str, tuple[float, float]]] = Field(default_factory=dict)
+    # Tick from the sim only after the previous step for the same function or variable is ticked
+    # (pump ON, then pump OFF).
+    after_previous: SkipJsonSchema[bool] = False
+
+    @field_validator("when", mode="before")
+    @classmethod
+    def _single_values(cls, value: object) -> object:
+        if not isinstance(value, dict):
+            return value
+        return {k: (v, v) if isinstance(v, (int, float)) else v for k, v in value.items()}
 
 
 Phase = Literal[

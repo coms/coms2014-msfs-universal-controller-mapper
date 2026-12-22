@@ -49,6 +49,25 @@ class SimConnectAircraftSource:
         )
 
 
+class SimState:
+    """Reads single simulation variables, for ticking checklist steps."""
+
+    def __init__(self, sim: Any | None = None):
+        source = SimConnectAircraftSource(sim)
+        from SimConnect import AircraftRequests
+
+        self._sim = source.sim
+        self._requests = AircraftRequests(self._sim, _time=200)
+        self.aircraft = source.read
+
+    def values(self, names: list[str]) -> dict[str, float | None]:
+        """Variables the sim does not know or does not answer for are None."""
+        return {name: self._requests.get(name) for name in names}
+
+    def close(self) -> None:
+        self._sim.exit()
+
+
 def watch_aircraft(
     read: Callable[[], AircraftInfo | None], interval: float = 3.0
 ) -> Iterator[AircraftInfo]:

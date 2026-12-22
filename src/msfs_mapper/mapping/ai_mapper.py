@@ -52,7 +52,10 @@ def ai_map(
     request = {
         "aircraft": profile.aircraft.model_dump(mode="json"),
         "aircraft_notes": profile.notes,
-        "checklists": [c.model_dump(mode="json") for c in profile.checklists],
+        "checklists": [
+            c.model_dump(mode="json", exclude={"items": {"__all__": {"when", "after_previous"}}})
+            for c in profile.checklists
+        ],
         "functions_by_priority": [
             {"id": fid, "name": functions[fid].name,
              "actions": [k for k, v in functions[fid].actions if v is not None]}

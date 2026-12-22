@@ -17,6 +17,7 @@
 | `mapping/ai_mapper.py` | Claude proposes a mapping; `merge` validates and back-fills from the heuristic |
 | `profiles/store.py` | JSON persistence, keyed by aircraft and hardware fingerprint |
 | `runtime/bridge.py` | Input event → SimAction routing; SimConnect and dry-run executors |
+| `runtime/checklist.py` | Which checklist steps are done: ticked by hand or from sim variables, current phase only |
 | `runtime/keyboard.py` | Keyboard knob as a virtual encoder device; Windows low-level keyboard hook |
 | `runtime/learn.py` | Interactive index confirmation for device definitions |
 | `mobiflight.py` | Parse MobiFlight `.mcc` projects, recognise input functions, link `JS-` joystick inputs |

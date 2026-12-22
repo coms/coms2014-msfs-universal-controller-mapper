@@ -7,6 +7,7 @@ the Tk thread through a queue polled with `after`, because Tk widgets are not th
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import logging
 import os
@@ -24,6 +25,7 @@ from typing import Any
 import anthropic
 
 from msfs_mapper.ai import AIError, Claude
+from msfs_mapper.aircraft.library import AircraftLibrary
 from msfs_mapper.data import function_catalog
 from msfs_mapper.firmware_config import load_mobiflight_config, save_mobiflight_config
 from msfs_mapper.mapping.engine import control_names, functions_for
@@ -33,7 +35,6 @@ from msfs_mapper.models import (
     AircraftInfo,
     AircraftProfile,
     Binding,
-    Checklist,
     ControllerSetup,
     DetectedDevice,
     KeyboardKnob,
@@ -42,6 +43,7 @@ from msfs_mapper.models import (
 )
 from msfs_mapper.pipeline import Mapper, generate_mapping  # noqa: F401 - generate_mapping re-exported
 from msfs_mapper.profiles.store import Store
+from msfs_mapper.runtime.checklist import ChecklistProgress
 from msfs_mapper.runtime.keyboard import KEY_PRESETS, KEYBOARD_INDEX, KNOB_ROLES, PRESS_ROLES, choice_for
 from msfs_mapper.vision.layout import POSITIONS
 
@@ -50,12 +52,20 @@ log = logging.getLogger(__name__)
 ENGINE_TYPES = {"Piston": 0, "Jet": 1, "Turbine (heli)": 3, "Turboprop": 5}
 NOT_RECOGNISED = "(not recognised)"
 UNTICKED, TICKED = "☐", "☑"
+SIM_POLL_MS = 1000  # how often checklist steps are compared with the sim
+SIM_RETRY_MS = 10_000  # how often to look for the sim while it isn't running
 
 
 def detect_usb() -> list[DetectedDevice]:
     from msfs_mapper.devices.discovery import PygameBackend  # needs pygame (msfs-mapper[sim])
 
     return PygameBackend().list_devices()
+
+
+def open_sim() -> Any:
+    from msfs_mapper.aircraft.detect import SimState  # needs SimConnect (msfs-mapper[sim])
+
+    return SimState()
 
 
 class App:
@@ -66,6 +76,7 @@ class App:
         detect: Callable[[], list[DetectedDevice]] = detect_usb,
         claude_factory: Callable[[], Claude] | None = None,
         use_ai: bool = True,
+        sim_factory: Callable[[], Any] = open_sim,
     ):
         self.root = root
         self.store = store
@@ -76,8 +87,10 @@ class App:
         self.profile: AircraftProfile | None = None
         self.mapping: MappingProfile | None = None
         self.last_export: ExportResult | None = None
-        self._checklists: list[Checklist] = []  # as shown on the Checklist tab
-        self._ticked: set[str] = set()  # row ids of finished steps
+        self.progress = ChecklistProgress([])
+        self.sim_factory = sim_factory
+        self._library = AircraftLibrary()
+        self._sim: Any | None = None  # only touched by the one sim-reading thread at a time
         self._sim_aircraft: AircraftInfo | None = None
         self._results: queue.Queue[Callable[[], None]] = queue.Queue()
         self._busy = 0
@@ -96,6 +109,7 @@ class App:
         self.show_mobiflight()  # a project imported in an earlier session shows straight away
         self.show_export()
         root.after(100, self._poll)
+        root.after(SIM_POLL_MS, self.watch_sim)
         self.refresh_devices()
 
     def px(self, pixels: int) -> int:
@@ -181,12 +195,20 @@ class App:
         tabs.add(tab, text="Checklist")
         self.checklist_info = tk.StringVar(value="Build a mapping to see the aircraft's checklist.")
         ttk.Label(tab, textvariable=self.checklist_info).pack(anchor="w", padx=4, pady=(4, 0))
-        ttk.Button(tab, text="Untick all", command=self.reset_checklist).pack(side="bottom", anchor="w", pady=4)
+        bottom = ttk.Frame(tab)
+        bottom.pack(side="bottom", fill="x", pady=4)
+        ttk.Button(bottom, text="Untick all", command=self.reset_checklist).pack(side="left")
+        self.auto_tick = tk.BooleanVar(value=True)
+        ttk.Checkbutton(bottom, text="Tick steps from the simulator", variable=self.auto_tick,
+                        command=lambda: self.sim_info.set("")).pack(side="left", padx=12)
+        self.sim_info = tk.StringVar()
+        ttk.Label(bottom, textvariable=self.sim_info, foreground="gray").pack(side="left")
         tree = self.checklist_tree = self._tree(
-            tab, ("done", "step", "action", "control"), ("", "Step", "Do", "Your control"),
-            widths=(30, 230, 345, 355),
+            tab, ("done", "step", "action", "auto", "control"), ("", "Step", "Do", "Ticked by", "Your control"),
+            widths=(30, 200, 325, 70, 335),
         )
         tree.column("done", stretch=False, anchor="center")
+        tree.column("auto", stretch=False, anchor="center")
         bold = tkfont.nametofont("TkDefaultFont").copy()
         bold.configure(weight="bold")
         self._bold = bold  # Tk drops a font once Python no longer refers to it
@@ -757,47 +779,116 @@ class App:
         tree.delete(*tree.get_children())
         if not (self.profile and self.mapping):
             return
-        if self.profile.checklists != self._checklists:
-            self._checklists = self.profile.checklists
-            self._ticked.clear()
-        model = mapper.library.find(self.profile.aircraft)
+        if self.profile.checklists != self.progress.checklists:
+            self.progress = ChecklistProgress(self.profile.checklists)
+        self._library = mapper.library
+        model = self._library.find(self.profile.aircraft)
         stored = [c.phase for c in model.checklists] if model else []
         if not model:
             info = "No plane file for this aircraft: this checklist is generic or AI-written."
-        elif all(c.phase in stored for c in self._checklists):
+        elif all(c.phase in stored for c in self.progress.checklists):
             info = f"{model.name}: the whole checklist comes from its plane file."
         else:
             info = (f"{model.name}: {', '.join(stored).replace('_', ' ')} from its plane file; "
                     "other phases are generic or AI-written.")
         self.checklist_info.set(info)
         controls = control_names(self.setup, self.mapping)
-        for p, checklist in enumerate(self._checklists):
+        for p, checklist in enumerate(self.progress.checklists):
             tree.insert("", "end", iid=f"p{p}", tags="phase", values=(
-                "", checklist.phase.replace("_", " ").upper(), "", ""))
+                "", checklist.phase.replace("_", " ").upper(), "", "", ""))
             for i, item in enumerate(checklist.items):
                 missing = item.function in self.mapping.unassigned_functions
                 control = "— no free control —" if missing else controls.get(item.function, "")
                 tree.insert("", "end", iid=f"p{p}s{i}", tags="missing" if missing else "", values=(
-                    UNTICKED, item.challenge, item.response, control))
-        for iid in self._ticked:
-            self._draw_tick(iid)
+                    UNTICKED, item.challenge, item.response, "simulator" if item.when else "you", control))
+        self._shown_phase = -1
+        self.draw_progress()
 
-    def _draw_tick(self, iid: str) -> None:
-        tree, ticked = self.checklist_tree, iid in self._ticked
-        tree.set(iid, "done", TICKED if ticked else UNTICKED)
-        tags = [t for t in tree.item(iid, "tags") if t != "done"]
-        tree.item(iid, tags=[*tags, "done"] if ticked else tags)
+    def draw_progress(self) -> None:
+        """Ticks and the ▶ on the current phase; scrolls when the phase changes."""
+        tree, progress = self.checklist_tree, self.progress
+        for p, checklist in enumerate(progress.checklists):
+            tree.set(f"p{p}", "done", "▶" if p == progress.phase else "")
+            for i in range(len(checklist.items)):
+                iid, ticked = f"p{p}s{i}", (p, i) in progress.ticked
+                tree.set(iid, "done", TICKED if ticked else UNTICKED)
+                tags = [t for t in tree.item(iid, "tags") if t != "done"]
+                tree.item(iid, tags=[*tags, "done"] if ticked else tags)
+        if progress.checklists and progress.phase != self._shown_phase:
+            self._shown_phase = progress.phase
+            tree.see(tree.get_children()[-1])  # from below, so the heading ends up on top
+            tree.see(f"p{progress.phase}")
 
     def toggle_step(self, iid: str) -> None:
-        if "s" not in iid:
-            return  # a phase heading, or a click below the last row
-        self._ticked ^= {iid}
-        self._draw_tick(iid)
+        phase, _, step = iid.removeprefix("p").partition("s")
+        if not phase:
+            return  # a click below the last row
+        if step:
+            self.progress.toggle((int(phase), int(step)))
+        else:
+            self.progress.select_phase(int(phase))
+        if self.progress.phase == int(phase):
+            self._shown_phase = int(phase)  # just clicked, so it is in view: don't scroll
+        self.draw_progress()
 
     def reset_checklist(self) -> None:
-        ticked, self._ticked = self._ticked, set()
-        for iid in ticked:
-            self._draw_tick(iid)
+        self.progress.reset()
+        self.draw_progress()
+
+    # ------------------------------------------------------- ticking from the sim
+
+    def watch_sim(self) -> None:
+        """Compare the current phase with the sim on a worker thread, then schedule the next look.
+
+        Not `run_task`: this runs all the time, so it must not touch the status bar or pop up errors.
+        """
+        progress, profile = self.progress, self.profile
+        if not (self.auto_tick.get() and profile and progress.checklists):
+            self.root.after(SIM_POLL_MS, self.watch_sim)
+            return
+        if not progress.automatic:
+            self.sim_info.set("This checklist has no steps the simulator can tick.")
+            self.root.after(SIM_POLL_MS, self.watch_sim)
+            return
+        names = progress.wanted()
+        library = self._library
+
+        def work() -> None:
+            values, info, delay = self._read_sim(names, profile.aircraft, library)
+            self._results.put(lambda: done(values, info, delay))
+
+        def done(values: dict[str, float | None], info: str, delay: int) -> None:
+            if self.auto_tick.get():
+                self.sim_info.set(info)
+                if self.progress is progress and progress.update(values):  # not another aircraft by now
+                    self.draw_progress()
+            self.root.after(delay, self.watch_sim)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _read_sim(
+        self, names: list[str], expected: AircraftInfo, library: AircraftLibrary
+    ) -> tuple[dict[str, float | None], str, int]:
+        """Values, a message for the user, and the wait until the next look. Runs on the worker thread."""
+        try:
+            if self._sim is None:
+                self._sim = self.sim_factory()
+            loaded = self._sim.aircraft()
+            if loaded is None:
+                raise ConnectionError("no aircraft loaded")
+            model = library.find(loaded)
+            if loaded.title != expected.title and (model is None or model != library.find(expected)):
+                return {}, f"Not ticking: the simulator has {loaded.title} loaded.", SIM_POLL_MS
+            return self._sim.values(names), "Connected to the simulator.", SIM_POLL_MS
+        except ImportError:
+            return {}, "Ticking from the simulator needs: pip install msfs-mapper[sim]", SIM_RETRY_MS
+        except Exception as exc:  # noqa: BLE001 - whatever broke, the pilot can still tick by hand
+            log.debug("reading the sim for the checklist failed: %s", exc)
+            if self._sim is not None:
+                with contextlib.suppress(Exception):
+                    self._sim.close()
+                self._sim = None
+            return {}, "Simulator not connected: tick the steps yourself.", SIM_RETRY_MS
 
     def toggle_lock(self) -> None:
         if not self.mapping:

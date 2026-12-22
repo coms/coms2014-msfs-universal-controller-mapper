@@ -2,6 +2,7 @@
 run under `xvfb-run` to include it."""
 
 import gc
+import time
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ import pytest
 tk = pytest.importorskip("tkinter")
 
 from msfs_mapper.gui import NOT_RECOGNISED, App  # noqa: E402
+from msfs_mapper.models import AircraftInfo  # noqa: E402
 from msfs_mapper.profiles.store import Store  # noqa: E402
 
 from conftest import ALPHA, BRAVO, PEDALS  # noqa: E402
@@ -196,9 +198,9 @@ def test_checklist_tab_shows_steps_with_controls_and_ticks(app):
     app.wait_idle()
     tree = app.checklist_tree
     assert "Cessna 172S Skyhawk SP: the whole checklist" in app.checklist_info.get()
-    assert ("☐", "Magnetos", "START (10 seconds at most, then wait 20)",
+    assert ("☐", "Magnetos", "START (10 seconds at most, then wait 20)", "simulator",
             "Alpha Flight Controls / Magneto START") in rows(tree)
-    assert ("☐", "Fuel selector", "BOTH", "") in rows(tree)
+    assert ("☐", "Fuel selector", "BOTH", "you", "") in rows(tree)
 
     # A real click ticks a step; clicking a phase heading does nothing.
     app.tabs.select(app.checklist_tab)
@@ -226,7 +228,73 @@ def test_checklist_tab_shows_steps_with_controls_and_ticks(app):
     app.wait_idle()
     assert "☑" not in {r[0] for r in rows(tree)}
     assert "No plane file" in app.checklist_info.get()
-    assert ("☐", "Reversers", "AS REQUIRED", "— no free control —") in rows(tree)
+    assert ("☐", "Reversers", "AS REQUIRED", "you", "— no free control —") in rows(tree)
+
+
+class FakeSim:
+    def __init__(self, title="Cessna Skyhawk G1000 Asobo", **values):
+        self.info = AircraftInfo(title=title, engine_type=0) if title else None
+        self.state = values
+        self.closed = False
+
+    def aircraft(self):
+        return self.info
+
+    def values(self, names):
+        return {n: self.state.get(n) for n in names}
+
+    def close(self):
+        self.closed = True
+
+
+def wait_for(app, condition, timeout=5):
+    deadline = time.monotonic() + timeout
+    while not condition() and time.monotonic() < deadline:
+        app.root.update()
+        time.sleep(0.01)
+    assert condition()
+
+
+@pytest.fixture
+def cessna(app, monkeypatch):
+    monkeypatch.setattr("msfs_mapper.gui.SIM_POLL_MS", 20)
+    monkeypatch.setattr("msfs_mapper.gui.SIM_RETRY_MS", 20)
+    app.title.set("Cessna 172")
+    app.build_mapping(False)
+    app.wait_idle()
+    return app
+
+
+def test_steps_are_ticked_from_the_sim(cessna):
+    app, tree = cessna, cessna.checklist_tree
+    sim = FakeSim(BRAKE_PARKING_POSITION=1, AVIONICS_MASTER_SWITCH=0, LIGHT_BEACON=1)
+    app.sim_factory = lambda: sim
+    wait_for(app, lambda: tree.set("p0s1", "done") == "☑" and tree.set("p0s4", "done") == "☑")
+    assert app.sim_info.get() == "Connected to the simulator."
+    assert tree.set("p0", "done") == "▶"
+    app.toggle_step("p1")  # move on to engine start by clicking its heading
+    wait_for(app, lambda: tree.set("p1s7", "done") == "☑")
+    assert (tree.set("p0", "done"), tree.set("p1", "done")) == ("", "▶")
+
+    app.auto_tick.set(False)
+    sim.state["ELECTRICAL_MASTER_BATTERY"] = 1
+    until = time.monotonic() + 0.3
+    wait_for(app, lambda: time.monotonic() > until)
+    assert tree.set("p1s5", "done") == "☐"
+
+
+def test_other_aircraft_or_lost_sim_never_ticks(cessna):
+    app = cessna
+    sim = FakeSim(title="Airbus A320neo", BRAKE_PARKING_POSITION=1)
+    app.sim_factory = lambda: sim
+    wait_for(app, lambda: "Airbus A320neo" in app.sim_info.get())
+    assert not app.progress.ticked
+    sim.info = None  # back in the menu, or the sim was closed
+    app.sim_factory = lambda: (_ for _ in ()).throw(ConnectionError("not running"))
+    wait_for(app, lambda: "not connected" in app.sim_info.get())
+    assert sim.closed and not app.progress.ticked and not app.alerts
+    app.sim_factory = lambda: FakeSim(BRAKE_PARKING_POSITION=1)  # reconnects by itself
+    wait_for(app, lambda: (0, 1) in app.progress.ticked)
 
 
 def test_settings_stay_visible_in_a_small_window(app):
