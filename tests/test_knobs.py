@@ -144,6 +144,15 @@ def test_newly_tested_panel_replans_a_saved_mapping_but_keeps_the_rest(tmp_path)
     assert after.source == "ai"
 
 
+def test_saved_mapping_recovers_when_a_control_was_renamed(tmp_path):
+    mapper, setup, profile, saved, _ = plan(tmp_path)
+    next(b for b in saved.bindings if b.function == "ap_disconnect").control = "yoke_left_red"
+    next(b for b in saved.bindings if b.function == "beacon").reason = "kept"
+    mapper.store.save_mapping(saved)
+    after = {b.function: b for b in mapper.mapping(setup, profile).bindings}
+    assert after["ap_disconnect"].control == "yoke_right_red" and after["beacon"].reason == "kept"
+
+
 def test_claude_cannot_move_the_planned_knobs(tmp_path):
     claude, _ = fake_claude(ProposedMapping(bindings=[
         ProposedBinding(device=BRAVO_KEY, control="ap_knob", function="elevator_trim", reason=""),

@@ -284,7 +284,7 @@ This is an early scaffold. What works and what doesn't yet:
 | Checklist templates: helicopter, piston, turboprop, jet (split throttles for 2-4 engines) | Implemented; glider missing |
 | Ticking checklist steps from the simulator | All planes: stored, generic and AI-written checklists. Tested with simulated flights, **not yet against a running sim**. Add-ons that keep their own switch states (Fenix, PMDG...) may not tick, or tick wrongly |
 | Plane library with per-model checklists | Implemented; one plane (Cessna 172S). Title matching and the `MAGNETO1_START` starter button are **untested against a running sim** |
-| Device catalog: Alpha, Bravo, Saitek pedals, T.16000M | **Button indices from community references, unverified** — run `learn` |
+| Device catalog: Alpha, Bravo, Saitek pedals, T.16000M | Alpha and Bravo button numbers match MobiFlight Connector's own definitions; the others come from community references. **None verified on hardware** — run `learn` |
 | Logitech/Saitek Pro Flight Throttle Quadrant | 3 axes + 6 buttons cataloged; indices unverified — run `learn` |
 | VKB Gladiator NXT/EVO | Stick, twist, throttle, mini-stick, POV hat and buttons cataloged; indices unverified — run `learn` |
 | MobiFlight Mega custom-firmware input | Buttons and encoders over USB serial; sketch and mapper path included |

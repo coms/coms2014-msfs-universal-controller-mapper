@@ -23,7 +23,7 @@ def test_single_piston_on_alpha_bravo_pedals(setup):
     assert m["battery"] == ("294B:1900", "master_bat")
     assert m["flaps"] == ("294B:1901", "flaps_lever")
     assert m["heading_bug"] == ("294B:1901", "ap_knob")
-    assert m["ap_disconnect"] == ("294B:1900", "yoke_left_red")
+    assert m["ap_disconnect"] == ("294B:1900", "yoke_right_red")
 
 
 def test_airliner_gets_split_throttles_gear_and_speedbrake(setup):

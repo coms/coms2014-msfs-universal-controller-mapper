@@ -40,8 +40,9 @@ def test_router_sends_axis_switch_and_encoder_events(setup):
         ButtonChanged(device=1, button=31, pressed=True),  # gear lever down
         ButtonChanged(device=1, button=30, pressed=True),  # gear lever up
         ButtonChanged(device=1, button=14, pressed=True),  # flaps lever down a notch
-        ButtonChanged(device=0, button=29, pressed=True),  # Alpha LAND on
-        ButtonChanged(device=0, button=29, pressed=False), # Alpha LAND off (single contact)
+        ButtonChanged(device=0, button=22, pressed=True),  # Alpha LAND up
+        ButtonChanged(device=0, button=22, pressed=False), # leaving "up" is not "off" yet
+        ButtonChanged(device=0, button=23, pressed=True),  # Alpha LAND down
         ButtonChanged(device=1, button=31, pressed=False), # releases are ignored for two-contact switches
     ])
     assert executor.sent == [
@@ -52,6 +53,15 @@ def test_router_sends_axis_switch_and_encoder_events(setup):
         ("LANDING_LIGHTS_ON", 0),
         ("LANDING_LIGHTS_OFF", 0),
     ]
+
+
+def test_single_contact_switch_turns_off_on_release(setup):
+    setup = setup.model_copy(deep=True)
+    land = next(c for c in setup.devices[0].controls if c.id == "light_land")
+    land.off_button = None
+    router, executor = router_for(setup)
+    router.run([ButtonChanged(0, 22, True), ButtonChanged(0, 22, False)])
+    assert [event for event, _ in executor.sent] == ["LANDING_LIGHTS_ON", "LANDING_LIGHTS_OFF"]
 
 
 def test_mapping_is_cached_per_aircraft_and_setup(tmp_path):

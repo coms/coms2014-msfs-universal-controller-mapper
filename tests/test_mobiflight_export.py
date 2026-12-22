@@ -73,9 +73,11 @@ def test_single_contact_switch_uses_press_and_release(tmp_path, setup):
     imported = import_project(PROJECT, function_catalog(), setup)
     imported.bindings.append(ExternalBinding(module="Alpha Flight Controls", serial="Alpha Flight Controls / JS-{A}",
                                              input="Button 99", function=None))
+    setup = setup.model_copy(deep=True)
+    next(c for c in setup.devices[0].controls if c.id == "master_bat").off_button = None
     _, _, root = exported(tmp_path, setup, imported)
     configs = generated(root)
-    assert configs["Button 25"] == ("Alpha Flight Controls / JS-{A}", "Button",
+    assert configs["Button 15"] == ("Alpha Flight Controls / JS-{A}", "Button",
                                     {"onPress": "(>K:TOGGLE_MASTER_BATTERY)", "onRelease": "(>K:TOGGLE_MASTER_BATTERY)"})
 
 

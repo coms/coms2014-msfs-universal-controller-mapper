@@ -143,8 +143,9 @@ class Mapper:
             and {b.function for b in previous.external} == handled
             and previous.external_shared == sharing
         ):
-            if previous.knobs != knob_inventory(setup):
-                # A panel was tested or a knob marked broken: re-plan the knobs, keep the rest.
+            if previous.knobs != knob_inventory(setup) or _has_stale_controls(setup, previous):
+                # A panel was tested, a knob marked broken, or a device definition corrected:
+                # re-plan the knobs, find a new control for lost ones, keep the rest.
                 previous = heuristic_map(setup, profile, previous, external, keep=True)
                 self.store.save_mapping(previous)
             self.export_mobiflight(setup, profile, previous)
@@ -194,6 +195,11 @@ def _has_radio_knobs(setup: ControllerSetup, imported: MobiFlightImport | None) 
     controls = [c for d in setup.devices for c in d.controls]
     separate = [c for c in controls if not c.positions and {"radio.mhz", "radio.khz"} & set(c.roles)]
     return len(separate) >= 2 or any("radio.mhz" in p.roles for c in controls for p in c.positions)
+
+
+def _has_stale_controls(setup: ControllerSetup, mapping: MappingProfile) -> bool:
+    known = {(d.key, c.id) for d in setup.devices for c in d.controls}
+    return any((b.device, b.control) not in known for b in mapping.bindings)
 
 
 def generate_mapping(
