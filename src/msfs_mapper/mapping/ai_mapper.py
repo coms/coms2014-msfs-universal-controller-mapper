@@ -53,7 +53,7 @@ def ai_map(
         "aircraft": profile.aircraft.model_dump(mode="json"),
         "aircraft_notes": profile.notes,
         "checklists": [
-            c.model_dump(mode="json", exclude={"items": {"__all__": {"when", "after_previous"}}})
+            c.model_dump(mode="json", exclude={"items": {"__all__": {"state", "when", "after_previous"}}})
             for c in profile.checklists
         ],
         "functions_by_priority": [

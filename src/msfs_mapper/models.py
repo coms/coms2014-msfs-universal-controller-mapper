@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import re
 from enum import Enum
-from typing import Literal, get_args
+from typing import Annotated, Any, Literal, get_args
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, field_validator
 from pydantic.json_schema import SkipJsonSchema
 
 
@@ -142,6 +142,26 @@ class FunctionActions(BaseModel):
         return False
 
 
+def _bands(value: Any) -> Any:
+    """Allow a single number where a [lowest, highest] pair is meant."""
+    if not isinstance(value, dict):
+        return value
+    return {k: (v, v) if isinstance(v, (int, float)) else v for k, v in value.items()}
+
+
+def _on_off(value: Any) -> Any:
+    """YAML 1.1 reads bare on / off as booleans."""
+    return {True: "on", False: "off"}[value] if isinstance(value, bool) else value
+
+
+# SimConnect variable -> [lowest, highest] value; all must hold.
+Conditions = Annotated[dict[str, tuple[float, float]], BeforeValidator(_bands)]
+StepState = Annotated[
+    Literal["on", "off", "up", "down", "full", "idle", "lean", "takeoff", "airborne"],
+    BeforeValidator(_on_off),
+]
+
+
 class SimFunction(BaseModel):
     """An aircraft function a pilot needs a control for (gear, landing lights, throttle 1...)."""
 
@@ -151,25 +171,23 @@ class SimFunction(BaseModel):
     # Preferred control kinds, best first. A maintained switch is the natural fit for lights.
     preferred_kinds: list[ControlKind] = Field(default_factory=list)
     actions: FunctionActions
+    # How the sim shows each state a checklist can ask for; a ":n" suffix means every engine.
+    # Not in the schema Claude fills in, so it can't invent variables.
+    states: SkipJsonSchema[dict[StepState, Conditions]] = Field(default_factory=dict)
 
 
 class ChecklistItem(BaseModel):
     challenge: str
     response: str = ""
     function: str | None = Field(default=None, description="SimFunction id this step operates")
-    # When the step counts as done: SimConnect variable -> value or [lowest, highest]; all must hold.
-    # Kept out of the schema Claude fills in, so it can't invent variables; only plane files set these.
-    when: SkipJsonSchema[dict[str, tuple[float, float]]] = Field(default_factory=dict)
+    state: StepState | None = Field(default=None, description=(
+        "State `function` is in once this step is done, from the states the catalog lists for it. "
+        "Null for checks, 'as required' and anything else that state alone does not prove done"))
+    # When the step counts as done, if `state` can't say it. Also not in the schema Claude fills in.
+    when: SkipJsonSchema[Conditions] = Field(default_factory=dict)
     # Tick from the sim only after the previous step for the same function or variable is ticked
     # (pump ON, then pump OFF).
     after_previous: SkipJsonSchema[bool] = False
-
-    @field_validator("when", mode="before")
-    @classmethod
-    def _single_values(cls, value: object) -> object:
-        if not isinstance(value, dict):
-            return value
-        return {k: (v, v) if isinstance(v, (int, float)) else v for k, v in value.items()}
 
 
 Phase = Literal[

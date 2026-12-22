@@ -101,7 +101,9 @@ Each plane model has one file holding its own checklists. Built-in files are in
   copy of [`cessna_172s.yaml`](src/msfs_mapper/data/aircraft/cessna_172s.yaml): `match` says which
   aircraft titles it is for, and `function` on a step is an id from `data/functions.yaml` (leave it
   out for steps you do by hand or with the mouse).
-- `when` on a step lets the window tick it from the simulator: SimConnect variables with the value,
+- `state` on a step lets the window tick it from the simulator, e.g. `function: beacon, state: on`.
+  `data/functions.yaml` lists each function's states (on, off, up, down, full, idle, lean, ...).
+- `when` does the same for anything `state` can't say: SimConnect variables with the value,
   or `[lowest, highest]`, that means done, e.g. `when: {LIGHT_BEACON: 1}`. Add `after_previous: true`
   if it must wait for the step before it on the same control (pump ON, then pump OFF).
 - Stored phases replace the generic or AI-written ones, also with AI on. Phases the file doesn't
@@ -232,7 +234,7 @@ This is an early scaffold. What works and what doesn't yet:
 | Keyboard volume knob | Key decoding, mapping and window tested; the Windows keyboard hook itself is **not yet run on Windows** |
 | Function catalog (≈40 functions, standard SimConnect key events) | Implemented |
 | Checklist templates: helicopter, piston, turboprop, jet (split throttles for 2-4 engines) | Implemented; glider missing |
-| Ticking checklist steps from the simulator | Cessna 172S only; tested with a simulated flight, **not yet against a running sim** |
+| Ticking checklist steps from the simulator | All planes: stored, generic and AI-written checklists. Tested with simulated flights, **not yet against a running sim**. Add-ons that keep their own switch states (Fenix, PMDG...) may not tick, or tick wrongly |
 | Plane library with per-model checklists | Implemented; one plane (Cessna 172S). Title matching and the `MAGNETO1_START` starter button are **untested against a running sim** |
 | Device catalog: Alpha, Bravo, Saitek pedals, T.16000M | **Button indices from community references, unverified** — run `learn` |
 | Logitech/Saitek Pro Flight Throttle Quadrant | 3 axes + 6 buttons cataloged; indices unverified — run `learn` |

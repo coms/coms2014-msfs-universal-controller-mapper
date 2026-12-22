@@ -37,6 +37,11 @@ def _validate(raw: object) -> AircraftModel:
     unknown = (used | set(model.replace_functions.values())) - function_catalog().keys()
     if unknown:
         raise ValueError(f"unknown function ids: {', '.join(sorted(unknown))}")
+    for item in (i for c in model.checklists for i in c.items if i.state):
+        states = function_catalog()[item.function].states if item.function else {}
+        if item.state not in states:
+            raise ValueError(f"step {item.challenge!r}: {item.function} has no state {item.state!r}"
+                             f"; it has {', '.join(states) or 'none'}")
     return model
 
 

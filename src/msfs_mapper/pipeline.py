@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 
 from msfs_mapper.ai import AIError, Claude
+from msfs_mapper.aircraft.conditions import add_conditions
 from msfs_mapper.aircraft.knowledge import advise
 from msfs_mapper.aircraft.library import AircraftLibrary
 from msfs_mapper.aircraft.templates import profile_from_template
@@ -103,7 +104,7 @@ class Mapper:
 
     def aircraft_profile(self, aircraft: AircraftInfo, refresh: bool = False) -> AircraftProfile:
         # The library is applied after caching, so an edited plane file is picked up right away.
-        return self.library.apply(self._generated_profile(aircraft, refresh))
+        return add_conditions(self.library.apply(self._generated_profile(aircraft, refresh)))
 
     def _generated_profile(self, aircraft: AircraftInfo, refresh: bool) -> AircraftProfile:
         cached = None if refresh else self.store.load_aircraft(aircraft.key)

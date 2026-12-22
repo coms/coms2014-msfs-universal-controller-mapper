@@ -6,8 +6,12 @@ from types import SimpleNamespace
 
 from msfs_mapper.aircraft.knowledge import AircraftAdvice
 from msfs_mapper.aircraft.library import AircraftLibrary
-from msfs_mapper.models import PHASES
+from msfs_mapper.models import PHASES, AircraftInfo, Checklist, ChecklistItem, SimFunction
+from msfs_mapper.pipeline import Mapper
+from msfs_mapper.profiles.store import Store
 from msfs_mapper.runtime.checklist import ChecklistProgress
+
+from conftest import fake_claude
 
 COLD_AND_DARK = {
     "ELECTRICAL_MASTER_BATTERY": 0, "GENERAL_ENG_MASTER_ALTERNATOR:1": 0, "AVIONICS_MASTER_SWITCH": 0,
@@ -106,6 +110,7 @@ def test_unknown_values_never_tick():
 def test_claude_is_not_offered_sim_conditions():
     schema = json.dumps(AircraftAdvice.model_json_schema())
     assert "challenge" in schema and "after_previous" not in schema and '"when"' not in schema
+    assert '"states"' not in schema and "airborne" in schema  # it only picks a state by name
 
 
 def test_sim_state_reads_through_simconnect(monkeypatch):
@@ -121,3 +126,73 @@ def test_sim_state_reads_through_simconnect(monkeypatch):
     assert state.values(["LIGHT_BEACON", "MADE_UP"]) == {"LIGHT_BEACON": 1.0, "MADE_UP": None}
     state.close()
     assert closed
+
+
+# ------------------------------------------------------------------ other planes
+
+A320 = AircraftInfo(title="Airbus A320neo", engine_type=1, engine_count=2, retractable_gear=True)
+
+
+def steps(profile):
+    return {(c.phase, i.challenge): i for c in profile.checklists for i in c.items}
+
+
+def tick(progress, phase, **state):
+    """Tick `phase` from the given state; everything else the sim reports is 0."""
+    index = next(i for i, c in enumerate(progress.checklists) if c.phase == phase)
+    progress.select_phase(index)
+    progress.update({n: state.get(n.replace(":", "_"), 0) for n in progress.wanted()})
+    return [progress.checklists[p].items[i].challenge for p, i in sorted(progress.ticked) if p == index]
+
+
+def test_generic_jet_checklist_ticks_from_the_sim(tmp_path):
+    progress = ChecklistProgress(Mapper(Store(tmp_path)).aircraft_profile(A320).checklists)
+    assert tick(progress, "before_takeoff", FLAPS_HANDLE_INDEX=1, FLAPS_HANDLE_PERCENT=0.25,
+                SPOILERS_ARMED=1, LIGHT_TAXI=1) == ["Flaps", "Spoilers", "Taxi light"]  # trim is the pilot's
+    airborne = {"LIGHT_LANDING": 1, "LIGHT_STROBE": 1, "GENERAL_ENG_THROTTLE_LEVER_POSITION_1": 90}
+    assert tick(progress, "takeoff", GEAR_HANDLE_POSITION=1, **airborne) == [
+        "Landing lights", "Strobes", "Parking brake", "Thrust levers"]
+    assert "Positive climb" in tick(progress, "takeoff", GEAR_HANDLE_POSITION=0, **airborne)
+    assert tick(progress, "landing", GEAR_HANDLE_POSITION=1, FLAPS_HANDLE_PERCENT=1, SPOILERS_ARMED=1) == [
+        "Gear", "Flaps", "Ground spoilers", "Autopilot", "Thrust levers"]
+
+
+def test_every_template_has_automatic_steps(tmp_path):
+    mapper = Mapper(Store(tmp_path))
+    for title, engine, category in (("Baron", 0, ""), ("TBM 930", 5, ""), ("R44", 3, "Helicopter")):
+        profile = mapper.aircraft_profile(AircraftInfo(
+            title=title, engine_type=engine, category=category, engine_count=2, retractable_gear=True))
+        assert ChecklistProgress(profile.checklists).automatic, profile.template
+
+
+def test_twin_needs_both_engines(tmp_path):
+    baron = AircraftInfo(title="Baron G58", engine_type=0, engine_count=2, retractable_gear=True)
+    mixture = steps(Mapper(Store(tmp_path)).aircraft_profile(baron))["before_takeoff", "Mixture"]
+    assert mixture.when == {f"GENERAL_ENG_MIXTURE_LEVER_POSITION:{n}": (90, 100) for n in (1, 2)}
+
+
+def test_ai_checklists_tick_but_add_on_controls_stay_manual(tmp_path):
+    beacon = ChecklistItem(challenge="Beacon", function="beacon", state="on")
+    impossible = ChecklistItem(challenge="Rudder", function="yaw", state="up")
+    add_on = ChecklistItem(challenge="Seat belt signs", function="fenix_signs", state="on")
+    claude, messages = fake_claude(AircraftAdvice(
+        template="jet_twin", functions=["beacon", "fenix_signs"], notes="",
+        checklists=[Checklist(phase="before_start", items=[beacon, impossible, add_on])],
+        custom_functions=[SimFunction(id="fenix_signs", name="Signs", actions={})]))
+    mapper = Mapper(Store(tmp_path), claude)
+    for profile in (mapper.aircraft_profile(A320), mapper.aircraft_profile(A320)):  # fresh, then cached
+        found = steps(profile)
+        assert found["before_start", "Beacon"].when == {"LIGHT_BEACON": (1, 1)}
+        assert not found["before_start", "Rudder"].when
+        assert not found["before_start", "Seat belt signs"].when
+    assert len(messages.calls) == 1
+    assert '"states": [' in messages.calls[0]["messages"][0]["content"][0]["text"]
+
+
+def test_step_only_the_pilot_can_tick_does_not_block_the_next(tmp_path):
+    flaps = [ChecklistItem(challenge="Flaps", response="AS REQUIRED", function="flaps"),
+             ChecklistItem(challenge="Flaps", response="FULL", function="flaps",
+                           when={"FLAPS_HANDLE_INDEX": 3}, after_previous=True)]
+    progress = ChecklistProgress([Checklist(phase="landing", items=flaps)])
+    assert progress.update({"FLAPS_HANDLE_INDEX": 3})
+    assert progress.ticked == {(0, 1)}

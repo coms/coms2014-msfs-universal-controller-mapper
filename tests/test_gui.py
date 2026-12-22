@@ -283,6 +283,16 @@ def test_steps_are_ticked_from_the_sim(cessna):
     assert tree.set("p1s5", "done") == "☐"
 
 
+def test_plane_without_its_own_file_ticks_too(cessna):
+    app, tree = cessna, cessna.checklist_tree
+    app.sim_factory = lambda: FakeSim(title="Diamond DA40 NG", BRAKE_PARKING_POSITION=1)
+    app.title.set("Diamond DA40 NG")
+    app.build_mapping(False)
+    app.wait_idle()
+    wait_for(app, lambda: tree.set("p0s0", "done") == "☑")  # generic "Parking brake: SET"
+    assert tree.set("p0s0", "auto") == "simulator"
+
+
 def test_other_aircraft_or_lost_sim_never_ticks(cessna):
     app = cessna
     sim = FakeSim(title="Airbus A320neo", BRAKE_PARKING_POSITION=1)

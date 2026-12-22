@@ -3,6 +3,9 @@
 # aircraft-specific overrides via AircraftProfile.custom_functions.
 #
 # Shorthand: a plain string is a SimConnect event; {calc: "..."} is calculator code.
+#
+# `states` says how the sim shows a state a checklist step can ask for: SimConnect variable -> value
+# or [lowest, highest]. ":n" stands for every engine. Without it, the pilot ticks the step.
 
 # --- Primary flight controls -------------------------------------------------
 - id: roll
@@ -15,6 +18,7 @@
   roles: [pitch, yoke.pitch, stick.pitch]
   preferred_kinds: [axis]
   actions: {axis: AXIS_ELEVATOR_SET}
+  states: {airborne: {SIM_ON_GROUND: 0}}
 - id: yaw
   name: Rudder
   roles: [yaw, rudder, stick.twist]
@@ -47,36 +51,43 @@
   roles: [throttle, lever]
   preferred_kinds: [axis]
   actions: {axis: AXIS_THROTTLE_SET}
+  states: {full: {'GENERAL_ENG_THROTTLE_LEVER_POSITION:n': [95, 100]}, idle: {'GENERAL_ENG_THROTTLE_LEVER_POSITION:n': [-100, 3]}}
 - id: throttle_1
   name: Throttle engine 1
   roles: [throttle, throttle.1, lever]
   preferred_kinds: [axis]
   actions: {axis: AXIS_THROTTLE1_SET}
+  states: {full: {'GENERAL_ENG_THROTTLE_LEVER_POSITION:1': [80, 100]}, idle: {'GENERAL_ENG_THROTTLE_LEVER_POSITION:1': [-100, 3]}}
 - id: throttle_2
   name: Throttle engine 2
   roles: [throttle, throttle.2, lever]
   preferred_kinds: [axis]
   actions: {axis: AXIS_THROTTLE2_SET}
+  states: {full: {'GENERAL_ENG_THROTTLE_LEVER_POSITION:2': [80, 100]}, idle: {'GENERAL_ENG_THROTTLE_LEVER_POSITION:2': [-100, 3]}}
 - id: throttle_3
   name: Throttle engine 3
   roles: [throttle, throttle.3, lever]
   preferred_kinds: [axis]
   actions: {axis: AXIS_THROTTLE3_SET}
+  states: {full: {'GENERAL_ENG_THROTTLE_LEVER_POSITION:3': [80, 100]}, idle: {'GENERAL_ENG_THROTTLE_LEVER_POSITION:3': [-100, 3]}}
 - id: throttle_4
   name: Throttle engine 4
   roles: [throttle, throttle.4, lever]
   preferred_kinds: [axis]
   actions: {axis: AXIS_THROTTLE4_SET}
+  states: {full: {'GENERAL_ENG_THROTTLE_LEVER_POSITION:4': [80, 100]}, idle: {'GENERAL_ENG_THROTTLE_LEVER_POSITION:4': [-100, 3]}}
 - id: propeller
   name: Propeller RPM
   roles: [propeller, lever]
   preferred_kinds: [axis]
   actions: {axis: AXIS_PROPELLER_SET}
+  states: {full: {'GENERAL_ENG_PROPELLER_LEVER_POSITION:n': [95, 100]}}
 - id: mixture
   name: Mixture
   roles: [mixture, lever]
   preferred_kinds: [axis]
   actions: {axis: AXIS_MIXTURE_SET}
+  states: {full: {'GENERAL_ENG_MIXTURE_LEVER_POSITION:n': [90, 100]}, lean: {'GENERAL_ENG_MIXTURE_LEVER_POSITION:n': [10, 89]}, off: {'GENERAL_ENG_MIXTURE_LEVER_POSITION:n': [0, 2]}}
 - id: condition_lever
   name: Condition lever
   roles: [condition, mixture, lever]
@@ -87,11 +98,13 @@
   roles: [spoilers, speedbrake, lever]
   preferred_kinds: [axis, button]
   actions: {axis: AXIS_SPOILER_SET, press: SPOILERS_TOGGLE}
+  states: {off: {SPOILERS_HANDLE_POSITION: [0, 0.02]}}
 - id: spoilers_arm
   name: Arm ground spoilers
   roles: [spoilers.arm, switch]
   preferred_kinds: [switch, button]
   actions: {press: SPOILERS_ARM_TOGGLE}
+  states: {on: {SPOILERS_ARMED: 1}, off: {SPOILERS_ARMED: 0}}
 - id: reversers
   name: Thrust reversers
   roles: [reversers, throttle.detent]
@@ -104,16 +117,20 @@
   roles: [gear]
   preferred_kinds: [switch, button]
   actions: {on: GEAR_DOWN, off: GEAR_UP, press: GEAR_TOGGLE}
+  states: {up: {GEAR_HANDLE_POSITION: 0}, down: {GEAR_HANDLE_POSITION: 1}}
 - id: flaps
   name: Flaps
   roles: [flaps]
   preferred_kinds: [encoder, switch, axis]
   actions: {inc: FLAPS_INCR, dec: FLAPS_DECR, axis: AXIS_FLAPS_SET}
+  states: {up: {FLAPS_HANDLE_INDEX: 0}, full: {FLAPS_HANDLE_PERCENT: [0.99, 1]},
+           takeoff: {FLAPS_HANDLE_INDEX: [1, 99], FLAPS_HANDLE_PERCENT: [0, 0.98]}}
 - id: parking_brake
   name: Parking brake
   roles: [parking_brake, switch]
   preferred_kinds: [switch, button]
   actions: {press: PARKING_BRAKES}
+  states: {on: {BRAKE_PARKING_POSITION: [0.5, 32768]}, off: {BRAKE_PARKING_POSITION: 0}}
 
 # --- Electrical / engine start ----------------------------------------------
 - id: battery
@@ -121,46 +138,55 @@
   roles: [battery, master.battery, switch.master]
   preferred_kinds: [switch]
   actions: {press: TOGGLE_MASTER_BATTERY}
+  states: {on: {ELECTRICAL_MASTER_BATTERY: 1}, off: {ELECTRICAL_MASTER_BATTERY: 0}}
 - id: alternator
   name: Alternator / generator
   roles: [alternator, master.alternator, switch.master]
   preferred_kinds: [switch]
   actions: {press: TOGGLE_MASTER_ALTERNATOR}
+  states: {on: {'GENERAL_ENG_MASTER_ALTERNATOR:n': 1}, off: {'GENERAL_ENG_MASTER_ALTERNATOR:n': 0}}
 - id: avionics
   name: Avionics master
   roles: [avionics, switch.avionics]
   preferred_kinds: [switch]
   actions: {press: TOGGLE_AVIONICS_MASTER}
+  states: {on: {AVIONICS_MASTER_SWITCH: 1}, off: {AVIONICS_MASTER_SWITCH: 0}}
 - id: fuel_pump
   name: Electric fuel pump
   roles: [fuel_pump, switch]
   preferred_kinds: [switch]
   actions: {press: TOGGLE_ELECT_FUEL_PUMP}
+  states: {on: {'GENERAL_ENG_FUEL_PUMP_SWITCH:n': 1}, off: {'GENERAL_ENG_FUEL_PUMP_SWITCH:n': 0}}
 - id: pitot_heat
   name: Pitot heat
   roles: [pitot_heat, anti_ice, switch]
   preferred_kinds: [switch]
   actions: {on: PITOT_HEAT_ON, off: PITOT_HEAT_OFF, press: PITOT_HEAT_TOGGLE}
+  states: {on: {PITOT_HEAT: 1}, off: {PITOT_HEAT: 0}}
 - id: engine_autostart
   name: Engine auto-start
   roles: [engine.start, magneto.start]
   preferred_kinds: [button]
   actions: {press: ENGINE_AUTO_START}
+  states: {on: {'GENERAL_ENG_COMBUSTION:n': 1}, off: {'GENERAL_ENG_COMBUSTION:n': 0}}
 - id: engine_start
   name: Magnetos / starter
   roles: [magneto.start, engine.start]
   preferred_kinds: [button]
   actions: {press: MAGNETO1_START}
+  states: {on: {'GENERAL_ENG_COMBUSTION:n': 1}, off: {'GENERAL_ENG_COMBUSTION:n': 0}}
 - id: rotor_clutch
   name: Rotor clutch
   roles: [rotor.clutch, clutch, switch]
   preferred_kinds: [switch, button]
   actions: {press: ROTOR_CLUTCH_SWITCH_TOGGLE}
+  states: {on: {ROTOR_CLUTCH_SWITCH_POS: 1}, off: {ROTOR_CLUTCH_SWITCH_POS: 0}}
 - id: rotor_governor
   name: Rotor governor
   roles: [rotor.governor, governor, switch]
   preferred_kinds: [switch, button]
   actions: {press: ROTOR_GOV_SWITCH_TOGGLE}
+  states: {on: {ROTOR_GOV_SWITCH_POS: 1}, off: {ROTOR_GOV_SWITCH_POS: 0}}
 
 # --- Lights ------------------------------------------------------------------
 - id: beacon
@@ -168,26 +194,31 @@
   roles: [lights.beacon, lights, switch]
   preferred_kinds: [switch]
   actions: {press: TOGGLE_BEACON_LIGHTS}
+  states: {on: {LIGHT_BEACON: 1}, off: {LIGHT_BEACON: 0}}
 - id: landing_lights
   name: Landing lights
   roles: [lights.landing, lights, switch]
   preferred_kinds: [switch]
   actions: {on: LANDING_LIGHTS_ON, off: LANDING_LIGHTS_OFF, press: LANDING_LIGHTS_TOGGLE}
+  states: {on: {LIGHT_LANDING: 1}, off: {LIGHT_LANDING: 0}}
 - id: taxi_lights
   name: Taxi lights
   roles: [lights.taxi, lights, switch]
   preferred_kinds: [switch]
   actions: {press: TOGGLE_TAXI_LIGHTS}
+  states: {on: {LIGHT_TAXI: 1}, off: {LIGHT_TAXI: 0}}
 - id: nav_lights
   name: Navigation lights
   roles: [lights.nav, lights, switch]
   preferred_kinds: [switch]
   actions: {press: TOGGLE_NAV_LIGHTS}
+  states: {on: {LIGHT_NAV: 1}, off: {LIGHT_NAV: 0}}
 - id: strobe_lights
   name: Strobe lights
   roles: [lights.strobe, lights, switch]
   preferred_kinds: [switch]
   actions: {press: STROBES_TOGGLE}
+  states: {on: {LIGHT_STROBE: 1}, off: {LIGHT_STROBE: 0}}
 
 # --- Autopilot ---------------------------------------------------------------
 - id: ap_master
@@ -195,41 +226,49 @@
   roles: [autopilot.master, autopilot]
   preferred_kinds: [button]
   actions: {press: AP_MASTER}
+  states: {on: {AUTOPILOT_MASTER: 1}, off: {AUTOPILOT_MASTER: 0}}
 - id: ap_heading
   name: Autopilot heading mode
   roles: [autopilot.hdg, autopilot]
   preferred_kinds: [button]
   actions: {press: AP_PANEL_HEADING_HOLD}
+  states: {on: {AUTOPILOT_HEADING_LOCK: 1}, off: {AUTOPILOT_HEADING_LOCK: 0}}
 - id: ap_nav
   name: Autopilot NAV mode
   roles: [autopilot.nav, autopilot]
   preferred_kinds: [button]
   actions: {press: AP_NAV1_HOLD}
+  states: {on: {AUTOPILOT_NAV1_LOCK: 1}, off: {AUTOPILOT_NAV1_LOCK: 0}}
 - id: ap_approach
   name: Autopilot approach mode
   roles: [autopilot.apr, autopilot]
   preferred_kinds: [button]
   actions: {press: AP_APR_HOLD}
+  states: {on: {AUTOPILOT_APPROACH_HOLD: 1}, off: {AUTOPILOT_APPROACH_HOLD: 0}}
 - id: ap_altitude
   name: Autopilot altitude hold
   roles: [autopilot.alt, autopilot]
   preferred_kinds: [button]
   actions: {press: AP_PANEL_ALTITUDE_HOLD}
+  states: {on: {AUTOPILOT_ALTITUDE_LOCK: 1}, off: {AUTOPILOT_ALTITUDE_LOCK: 0}}
 - id: ap_vs
   name: Autopilot vertical speed mode
   roles: [autopilot.vs, autopilot]
   preferred_kinds: [button]
   actions: {press: AP_PANEL_VS_HOLD}
+  states: {on: {AUTOPILOT_VERTICAL_HOLD: 1}, off: {AUTOPILOT_VERTICAL_HOLD: 0}}
 - id: ap_disconnect
   name: Autopilot disconnect
   roles: [autopilot.disconnect, yoke.button]
   preferred_kinds: [button]
   actions: {press: AUTOPILOT_OFF}
+  states: {off: {AUTOPILOT_MASTER: 0}}
 - id: autothrottle_arm
   name: Autothrottle arm
   roles: [autothrottle, autopilot.ias]
   preferred_kinds: [button]
   actions: {press: AUTO_THROTTLE_ARM}
+  states: {on: {AUTOPILOT_THROTTLE_ARM: 1}, off: {AUTOPILOT_THROTTLE_ARM: 0}}
 - id: heading_bug
   name: Heading bug
   roles: [encoder.hdg, encoder]

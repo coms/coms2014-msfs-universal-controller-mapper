@@ -34,8 +34,15 @@ def profile_from_template(aircraft: AircraftInfo, template_id: str | None = None
         aircraft=aircraft,
         template=template_id,
         functions=functions,
-        checklists=[Checklist.model_validate(c) for c in raw.get("checklists", [])],
+        checklists=[_for_airframe(Checklist.model_validate(c), aircraft) for c in raw.get("checklists", [])],
     )
+
+
+def _for_airframe(checklist: Checklist, aircraft: AircraftInfo) -> Checklist:
+    """Without the gear steps on fixed gear: nobody could ever complete them."""
+    if aircraft.retractable_gear:
+        return checklist
+    return checklist.model_copy(update={"items": [i for i in checklist.items if i.function != "gear"]})
 
 
 def _applies(function_id: str, aircraft: AircraftInfo) -> bool:

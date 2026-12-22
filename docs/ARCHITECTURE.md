@@ -11,6 +11,7 @@
 | `vision/layout.py` | Claude vision: device positions from a photo, drafts for unknown devices |
 | `aircraft/detect.py` | SimConnect polling of TITLE / ENGINE TYPE / gear etc., change detection |
 | `aircraft/templates.py` | Pick a checklist template, filter functions for the airframe |
+| `aircraft/conditions.py` | Turn a step's `state` into the sim variables that prove it is done |
 | `aircraft/library.py` | One file per plane model with its own checklists; user files override built-in ones |
 | `aircraft/knowledge.py` | Claude tailors the template to the specific aircraft/add-on |
 | `mapping/engine.py` | Deterministic scorer + greedy assignment; also the compatibility validator |
@@ -39,6 +40,9 @@
 - **Stored checklists beat generated ones.** `AircraftLibrary.apply` runs on every profile, after
   the template or AI step and after the cache, so edits to a plane file show up without a refresh.
   Functions its steps use are added to the profile so they get a control.
+- **Claude names states, the catalog names variables.** A checklist step says `state: on`;
+  `functions.yaml` says which SimConnect variables show that. Variables never come from the AI, and
+  steps on add-on (custom) functions stay manual.
 - **Cockpit order is data.** Template function lists put axis functions in left-to-right cockpit
   order and device definitions list levers left to right; the stable tie-break preserves it.
 - **MobiFlight stays in charge of its own panels.** An import produces `ExternalBinding`s; the
@@ -65,7 +69,8 @@
   `msfs-mapper learn <index>` to verify indices. Learned definitions are saved to the user
   catalog and override the built-in one.
 - **New function:** add an entry to `data/functions.yaml` with its roles, preferred control kinds
-  and the SimConnect events for each action (`axis`, `press`, `on`/`off`, `inc`/`dec`). Use
+  and the SimConnect events for each action (`axis`, `press`, `on`/`off`, `inc`/`dec`), plus the
+  `states` checklists can ask for. Use
   `{calc: "..."}` for calculator code (run through the MobiFlight WASM module; `@` is the axis
   value on an axis).
 - **New plane model:** add `data/aircraft/<id>.yaml` (see `cessna_172s.yaml`), or for yourself only

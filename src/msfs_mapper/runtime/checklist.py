@@ -77,7 +77,8 @@ class ChecklistProgress:
         items = self.checklists[phase].items
         earlier = [
             i for i in range(index)
-            if items[i].function == item.function or items[i].when.keys() & item.when.keys()
+            if items[i].when  # a step only the pilot can tick must not block this one
+            and (items[i].function == item.function or items[i].when.keys() & item.when.keys())
         ]
         return not earlier or (phase, earlier[-1]) in self.ticked
 

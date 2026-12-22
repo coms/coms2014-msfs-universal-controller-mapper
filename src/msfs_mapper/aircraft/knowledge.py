@@ -18,7 +18,8 @@ class AircraftAdvice(BaseModel):
         description="Function ids this aircraft needs, highest priority first; axis functions in "
         "cockpit order left to right. Use catalog ids or ids of custom_functions."
     )
-    checklists: list[Checklist] = Field(description="Before takeoff, takeoff, approach and landing flows")
+    checklists: list[Checklist] = Field(description=(
+        "The aircraft's normal flows from before start to shutdown, one per phase, at most about ten steps each"))
     custom_functions: list[SimFunction] = Field(
         description="Only for controls this aircraft does not drive via standard SimConnect events "
         "(e.g. add-on L:var or H:event controls as calculator code). In axis calculator code, @ is "
@@ -43,7 +44,9 @@ def advise(claude: Claude, aircraft: AircraftInfo) -> AircraftProfile:
         "aircraft": aircraft.model_dump(mode="json"),
         "templates": {tid: t["description"] for tid, t in templates().items()},
         "baseline_profile": baseline.functions,
-        "catalog": {fid: {"name": f.name, "kinds": [k.value for k in f.preferred_kinds]} for fid, f in catalog.items()},
+        "catalog": {fid: {
+            "name": f.name, "kinds": [k.value for k in f.preferred_kinds], "states": list(f.states),
+        } for fid, f in catalog.items()},
     }
     advice = claude.structured(
         system=SYSTEM,

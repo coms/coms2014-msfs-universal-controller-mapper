@@ -11,27 +11,27 @@ functions: [roll, pitch, yaw, brake_left, brake_right, throttle, throttle_1, thr
 checklists:
   - phase: before_takeoff
     items:
-      - {challenge: Parking brake, response: SET, function: parking_brake}
-      - {challenge: Mixture, response: RICH, function: mixture}
+      - {challenge: Parking brake, response: SET, function: parking_brake, state: on}
+      - {challenge: Mixture, response: RICH, function: mixture, state: full}
       - {challenge: Elevator trim, response: TAKEOFF, function: elevator_trim}
       - {challenge: Flaps, response: AS REQUIRED, function: flaps}
-      - {challenge: Fuel pump, response: "ON", function: fuel_pump}
+      - {challenge: Fuel pump, response: "ON", function: fuel_pump, state: on}
   - phase: takeoff
     items:
-      - {challenge: Landing / taxi lights, response: "ON", function: landing_lights}
-      - {challenge: Strobes, response: "ON", function: strobe_lights}
-      - {challenge: Parking brake, response: RELEASE, function: parking_brake}
-      - {challenge: Throttle, response: FULL, function: throttle}
-      - {challenge: Rotate, response: 55 KIAS, function: pitch}
-      - {challenge: Gear, response: UP (if retractable), function: gear}
+      - {challenge: Landing / taxi lights, response: "ON", function: landing_lights, state: on}
+      - {challenge: Strobes, response: "ON", function: strobe_lights, state: on}
+      - {challenge: Parking brake, response: RELEASE, function: parking_brake, state: off}
+      - {challenge: Throttle, response: FULL, function: throttle, state: full}
+      - {challenge: Rotate, response: AT ROTATION SPEED, function: pitch, state: airborne}
+      - {challenge: Gear, response: UP (if retractable), function: gear, state: up}
   - phase: approach
     items:
-      - {challenge: Mixture, response: RICH, function: mixture}
-      - {challenge: Propeller, response: HIGH RPM, function: propeller}
-      - {challenge: Landing lights, response: "ON", function: landing_lights}
+      - {challenge: Mixture, response: RICH, function: mixture, state: full}
+      - {challenge: Propeller, response: HIGH RPM, function: propeller, state: full}
+      - {challenge: Landing lights, response: "ON", function: landing_lights, state: on}
   - phase: landing
     items:
-      - {challenge: Gear, response: DOWN, function: gear}
-      - {challenge: Flaps, response: FULL, function: flaps}
-      - {challenge: Throttle, response: IDLE, function: throttle}
+      - {challenge: Gear, response: DOWN, function: gear, state: down}
+      - {challenge: Flaps, response: FULL, function: flaps, state: full}
+      - {challenge: Throttle, response: IDLE, function: throttle, state: idle}
       - {challenge: Brakes, response: AS REQUIRED, function: brake_left}

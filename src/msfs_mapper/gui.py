@@ -878,7 +878,7 @@ class App:
                 raise ConnectionError("no aircraft loaded")
             model = library.find(loaded)
             if loaded.title != expected.title and (model is None or model != library.find(expected)):
-                return {}, f"Not ticking: the simulator has {loaded.title} loaded.", SIM_POLL_MS
+                return {}, f"Not ticking: the simulator has {loaded.title} loaded. Press Read from sim.", SIM_POLL_MS
             return self._sim.values(names), "Connected to the simulator.", SIM_POLL_MS
         except ImportError:
             return {}, "Ticking from the simulator needs: pip install msfs-mapper[sim]", SIM_RETRY_MS

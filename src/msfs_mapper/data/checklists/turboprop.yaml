@@ -12,23 +12,23 @@ checklists:
     items:
       - {challenge: Condition levers, response: HIGH IDLE / FLIGHT, function: condition_lever}
       - {challenge: Trim, response: SET, function: elevator_trim}
-      - {challenge: Flaps, response: TAKEOFF, function: flaps}
-      - {challenge: Pitot heat, response: "ON", function: pitot_heat}
+      - {challenge: Flaps, response: TAKEOFF, function: flaps, state: takeoff}
+      - {challenge: Pitot heat, response: "ON", function: pitot_heat, state: on}
   - phase: takeoff
     items:
-      - {challenge: Landing lights, response: "ON", function: landing_lights}
-      - {challenge: Strobes, response: "ON", function: strobe_lights}
+      - {challenge: Landing lights, response: "ON", function: landing_lights, state: on}
+      - {challenge: Strobes, response: "ON", function: strobe_lights, state: on}
       - {challenge: Power levers, response: TAKEOFF POWER, function: throttle_1}
-      - {challenge: Gear, response: UP, function: gear}
-      - {challenge: Flaps, response: UP, function: flaps}
+      - {challenge: Gear, response: UP, function: gear, state: up}
+      - {challenge: Flaps, response: UP, function: flaps, state: up}
   - phase: approach
     items:
-      - {challenge: Propeller levers, response: MAX RPM, function: propeller}
-      - {challenge: Approach mode, response: ARM, function: ap_approach}
+      - {challenge: Propeller levers, response: MAX RPM, function: propeller, state: full}
+      - {challenge: Approach mode, response: ARM, function: ap_approach, state: on}
   - phase: landing
     items:
-      - {challenge: Gear, response: DOWN, function: gear}
-      - {challenge: Flaps, response: LANDING, function: flaps}
-      - {challenge: Autopilot, response: DISCONNECT, function: ap_disconnect}
-      - {challenge: Power levers, response: IDLE / BETA, function: throttle_1}
+      - {challenge: Gear, response: DOWN, function: gear, state: down}
+      - {challenge: Flaps, response: LANDING, function: flaps, state: full}
+      - {challenge: Autopilot, response: DISCONNECT, function: ap_disconnect, state: off}
+      - {challenge: Power levers, response: IDLE / BETA, function: throttle_1, state: idle}
       - {challenge: Reverse, response: AS REQUIRED, function: reversers}

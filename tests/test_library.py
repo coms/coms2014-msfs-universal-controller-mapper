@@ -90,7 +90,7 @@ def test_added_plane_overrides_builtin_and_applies_to_cached_profiles(tmp_path):
 
 def test_bad_plane_files_are_refused_or_skipped(tmp_path):
     library = AircraftLibrary(tmp_path / "planes")
-    for bad in ({"function": "made_up"}, {"title": "("}, {"id": "../evil"}):
+    for bad in ({"function": "made_up"}, {"function": "beacon, state: up"}, {"title": "("}, {"id": "../evil"}):
         with pytest.raises(ValueError):
             library.add(plane_file(tmp_path, **bad))
     assert not (tmp_path / "planes").exists()
@@ -111,4 +111,5 @@ def test_planes_and_checklist_commands(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Magnetos: START (10 seconds at most, then wait 20)  <- Alpha Flight Controls / Magneto START" in out
     assert cli.main([*home, "map", "--title", "Cessna 152", "--checklist"]) == 0
-    assert "Gear: DOWN\n" in capsys.readouterr().out  # fixed gear: not reported as a missing control
+    out = capsys.readouterr().out
+    assert "Flaps: FULL" in out and "Gear:" not in out  # fixed gear
