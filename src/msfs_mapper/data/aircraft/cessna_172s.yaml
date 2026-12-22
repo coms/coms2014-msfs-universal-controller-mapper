@@ -36,8 +36,8 @@ checklists:
       - {challenge: Master switch (battery), response: "ON", function: battery}
       - {challenge: Master switch (alternator), response: "ON", function: alternator}
       - {challenge: Beacon, response: "ON", function: beacon}
-      - {challenge: Fuel pump (skip priming if engine is warm), response: "ON", function: fuel_pump}
-      - {challenge: Mixture (priming), response: "FULL RICH UNTIL FUEL FLOW IS STABLE, THEN IDLE CUT-OFF", function: mixture}
+      - {challenge: Fuel pump (priming), response: "ON (skip priming if engine is warm)", function: fuel_pump}
+      - {challenge: Mixture (priming), response: "RICH UNTIL FUEL FLOW STABLE, THEN CUT-OFF", function: mixture}
       - {challenge: Fuel pump, response: "OFF", function: fuel_pump}
       - {challenge: Magnetos, response: "START (10 seconds at most, then wait 20)", function: engine_start}
       - {challenge: Mixture (as engine starts), response: ADVANCE SMOOTHLY TO RICH, function: mixture}

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from msfs_mapper.ai import AIError, Claude
 from msfs_mapper.aircraft.library import AircraftLibrary
-from msfs_mapper.mapping.engine import functions_for
+from msfs_mapper.mapping.engine import control_names, functions_for
 from msfs_mapper.models import (
     AircraftInfo,
     AircraftProfile,
@@ -148,11 +148,7 @@ def print_checklists(
     checklists: list[Checklist], setup: ControllerSetup | None = None, mapping: MappingProfile | None = None
 ) -> None:
     """Every step, with the control that does it when a mapping is given."""
-    where: dict[str, str] = {}
-    if setup and mapping:
-        names = {d.key: d.detected.name for d in setup.devices}
-        where = {b.function: f"MobiFlight: {b.module} / {b.input}" for b in mapping.external if b.function}
-        where |= {b.function: f"{names.get(b.device, b.device)} / {b.control}" for b in mapping.bindings}
+    where = control_names(setup, mapping) if setup and mapping else {}
     for checklist in checklists:
         print(f"\n  {checklist.phase.replace('_', ' ').upper()}")
         for item in checklist.items:

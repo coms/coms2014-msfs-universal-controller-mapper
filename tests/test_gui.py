@@ -189,6 +189,46 @@ def test_helicopter_checkbox_uses_helicopter_template(app):
     assert "Collective" in {r[0] for r in rows(app.mapping_tree)}
 
 
+def test_checklist_tab_shows_steps_with_controls_and_ticks(app):
+    assert not rows(app.checklist_tree)
+    app.title.set("Cessna 172")
+    app.build_mapping(False)
+    app.wait_idle()
+    tree = app.checklist_tree
+    assert "Cessna 172S Skyhawk SP: before start, engine start, after start" in app.checklist_info.get()
+    assert ("☐", "Magnetos", "START (10 seconds at most, then wait 20)",
+            "Alpha Flight Controls / Magneto START") in rows(tree)
+    assert ("☐", "Fuel selector", "BOTH", "") in rows(tree)
+
+    # A real click ticks a step; clicking a phase heading does nothing.
+    app.tabs.select(app.checklist_tab)
+    app.root.update()
+    for row in ("p0", "p0s1"):
+        x, y, width, height = tree.bbox(row, "step")
+        tree.event_generate("<ButtonRelease-1>", x=x + 5, y=y + height // 2)
+    app.root.update()
+    assert [tree.item(i, "values")[1] for i in tree.get_children() if tree.set(i, "done") == "☑"] == ["Brakes"]
+
+    # Rebuilding keeps the ticks and the open tab.
+    app.build_mapping(True)
+    app.wait_idle()
+    assert tree.set("p0s1", "done") == "☑"
+    assert app.tabs.select() == str(app.checklist_tab)
+    app.reset_checklist()
+    assert "☑" not in {r[0] for r in rows(tree)}
+
+    # Another aircraft starts with a clean checklist; steps without a control say so.
+    app.toggle_step("p0s1")
+    app.title.set("Airbus A320neo")
+    app.engine.set("Jet")
+    app.engines.set(2)
+    app.build_mapping(False)
+    app.wait_idle()
+    assert "☑" not in {r[0] for r in rows(tree)}
+    assert "No plane file" in app.checklist_info.get()
+    assert ("☐", "Reversers", "AS REQUIRED", "— no free control —") in rows(tree)
+
+
 def test_settings_stay_visible_in_a_small_window(app):
     app.root.geometry("900x560")
     app.tabs.select(1)

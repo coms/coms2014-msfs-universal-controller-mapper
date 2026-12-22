@@ -108,5 +108,5 @@ def test_planes_and_checklist_commands(tmp_path, monkeypatch, capsys):
     assert cli.main([*home, "planes", "nope"]) == 1
     assert cli.main([*home, "map", "--title", "Cessna 172", "--checklist"]) == 0
     out = capsys.readouterr().out
-    assert "Magnetos: START (10 seconds at most, then wait 20)  <- Alpha Flight Controls / magneto_start" in out
+    assert "Magnetos: START (10 seconds at most, then wait 20)  <- Alpha Flight Controls / Magneto START" in out
     assert "Gear: DOWN\n" in out  # fixed gear: not reported as a missing control

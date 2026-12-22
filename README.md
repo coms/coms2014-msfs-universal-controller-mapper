@@ -83,6 +83,8 @@ argument to `run_msfs.bat` to send events to the simulator; other arguments are 
   mapping but keeps locked bindings).
 - **Mapping** tab: each function with the control assigned to it, functions MobiFlight handles,
   and functions with no free control. Select rows and *Lock / unlock* to pin them.
+- **Checklist** tab: every step with what to do and which of your controls does it. Click a step to
+  tick it off; *Untick all* starts over. Steps in red have no free control.
 - **Keyboard knob…**: use the rotary/volume knob on your keyboard (see below).
 - **Configure Mega pins…**: wiring for the custom-firmware Mega (see below).
 - **Use Claude AI** switch: off = templates and heuristics only.

@@ -144,5 +144,15 @@ def heuristic_map(
     )
 
 
+def control_names(setup: ControllerSetup, mapping: MappingProfile) -> dict[str, str]:
+    """Function id -> the control a pilot reaches for, as printed on the hardware."""
+    names = {b.function: f"MobiFlight: {b.module} / {b.input}" for b in mapping.external if b.function}
+    labels = {(s.device.key, s.control.id): f"{s.device.detected.name} / {s.control.label or s.control.id}"
+              for s in slots(setup)}
+    for b in mapping.bindings:
+        names[b.function] = labels.get((b.device, b.control), f"{b.device} / {b.control}")
+    return names
+
+
 def _find(available: list[Slot], device: str, control: str) -> Slot | None:
     return next((s for s in available if s.device.key == device and s.control.id == control), None)

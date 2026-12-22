@@ -26,13 +26,14 @@ import anthropic
 from msfs_mapper.ai import AIError, Claude
 from msfs_mapper.data import function_catalog
 from msfs_mapper.firmware_config import load_mobiflight_config, save_mobiflight_config
-from msfs_mapper.mapping.engine import functions_for
+from msfs_mapper.mapping.engine import control_names, functions_for
 from msfs_mapper.mobiflight import MobiFlightError
 from msfs_mapper.mobiflight_export import ExportResult
 from msfs_mapper.models import (
     AircraftInfo,
     AircraftProfile,
     Binding,
+    Checklist,
     ControllerSetup,
     DetectedDevice,
     KeyboardKnob,
@@ -48,6 +49,7 @@ log = logging.getLogger(__name__)
 
 ENGINE_TYPES = {"Piston": 0, "Jet": 1, "Turbine (heli)": 3, "Turboprop": 5}
 NOT_RECOGNISED = "(not recognised)"
+UNTICKED, TICKED = "☐", "☑"
 
 
 def detect_usb() -> list[DetectedDevice]:
@@ -74,6 +76,8 @@ class App:
         self.profile: AircraftProfile | None = None
         self.mapping: MappingProfile | None = None
         self.last_export: ExportResult | None = None
+        self._checklists: list[Checklist] = []  # as shown on the Checklist tab
+        self._ticked: set[str] = set()  # row ids of finished steps
         self._sim_aircraft: AircraftInfo | None = None
         self._results: queue.Queue[Callable[[], None]] = queue.Queue()
         self._busy = 0
@@ -169,7 +173,28 @@ class App:
             ("Panel", "Input", "Kind", "Description", "Function", "Command"), height=6,
         )
         self.mf_tree.bind("<Double-1>", lambda _e: self.edit_mobiflight_function())
+        self._build_checklist(tabs)
         self.tabs = tabs
+
+    def _build_checklist(self, tabs: ttk.Notebook) -> None:
+        self.checklist_tab = tab = ttk.Frame(tabs)
+        tabs.add(tab, text="Checklist")
+        self.checklist_info = tk.StringVar(value="Build a mapping to see the aircraft's checklist.")
+        ttk.Label(tab, textvariable=self.checklist_info).pack(anchor="w", padx=4, pady=(4, 0))
+        ttk.Button(tab, text="Untick all", command=self.reset_checklist).pack(side="bottom", anchor="w", pady=4)
+        tree = self.checklist_tree = self._tree(
+            tab, ("done", "step", "action", "control"), ("", "Step", "Do", "Your control"),
+            widths=(30, 270, 370, 290),
+        )
+        tree.column("done", stretch=False, anchor="center")
+        bold = tkfont.nametofont("TkDefaultFont").copy()
+        bold.configure(weight="bold")
+        self._bold = bold  # Tk drops a font once Python no longer refers to it
+        tree.tag_configure("phase", font=bold)
+        tree.tag_configure("missing", foreground="#b00020")
+        tree.tag_configure("done", foreground="gray")
+        tree.bind("<ButtonRelease-1>", lambda e: self.toggle_step(tree.identify_row(e.y)))
+        tree.bind("<space>", lambda _e: self.toggle_step(tree.focus()))
 
     def _build_mobiflight_settings(self, parent: ttk.Frame) -> None:
         """Import and export settings for MobiFlight Connector, always visible above the table."""
@@ -681,8 +706,10 @@ class App:
             self.profile, self.mapping, self.last_export = result
             self.show_export()
             self.show_mapping()
+            self.show_checklist(mapper)
             self.show_mobiflight()
-            self.tabs.select(0)
+            if self.tabs.select() != str(self.checklist_tab):  # stay there while flying
+                self.tabs.select(0)
             self.status.set(
                 f"{info.title}: {len(self.mapping.bindings)} controls mapped "
                 f"({'with AI' if self.mapping.source == 'ai' else 'automatically'}), "
@@ -723,6 +750,49 @@ class App:
             tree.insert("", "end", iid=iid, values=values)
         for fid in self.mapping.unassigned_functions:
             tree.insert("", "end", values=(name(fid), "— no free control —", "", ""))
+
+    def show_checklist(self, mapper: Mapper) -> None:
+        """Each step with the control that does it. Ticks survive a rebuild of the same checklist."""
+        tree = self.checklist_tree
+        tree.delete(*tree.get_children())
+        if not (self.profile and self.mapping):
+            return
+        if self.profile.checklists != self._checklists:
+            self._checklists = self.profile.checklists
+            self._ticked.clear()
+        model = mapper.library.find(self.profile.aircraft)
+        self.checklist_info.set(
+            f"{model.name}: {', '.join(c.phase.replace('_', ' ') for c in model.checklists)} from its plane file; "
+            "other phases are generic or AI-written." if model else
+            "No plane file for this aircraft: this checklist is generic or AI-written.")
+        controls = control_names(self.setup, self.mapping)
+        for p, checklist in enumerate(self._checklists):
+            tree.insert("", "end", iid=f"p{p}", tags="phase", values=(
+                "", checklist.phase.replace("_", " ").upper(), "", ""))
+            for i, item in enumerate(checklist.items):
+                missing = item.function in self.mapping.unassigned_functions
+                control = "— no free control —" if missing else controls.get(item.function, "")
+                tree.insert("", "end", iid=f"p{p}s{i}", tags="missing" if missing else "", values=(
+                    UNTICKED, item.challenge, item.response, control))
+        for iid in self._ticked:
+            self._draw_tick(iid)
+
+    def _draw_tick(self, iid: str) -> None:
+        tree, ticked = self.checklist_tree, iid in self._ticked
+        tree.set(iid, "done", TICKED if ticked else UNTICKED)
+        tags = [t for t in tree.item(iid, "tags") if t != "done"]
+        tree.item(iid, tags=[*tags, "done"] if ticked else tags)
+
+    def toggle_step(self, iid: str) -> None:
+        if "s" not in iid:
+            return  # a phase heading, or a click below the last row
+        self._ticked ^= {iid}
+        self._draw_tick(iid)
+
+    def reset_checklist(self) -> None:
+        ticked, self._ticked = self._ticked, set()
+        for iid in ticked:
+            self._draw_tick(iid)
 
     def toggle_lock(self) -> None:
         if not self.mapping:
