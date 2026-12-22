@@ -20,6 +20,7 @@ from msfs_mapper.runtime.panel_test import PanelTest, schematic
 
 if TYPE_CHECKING:
     from msfs_mapper.gui import App
+    from msfs_mapper.gui_camera import CameraWindow
 
 log = logging.getLogger(__name__)
 
@@ -81,6 +82,7 @@ class PanelWindow:
         self.connect_button = ttk.Button(bar, text="Connect", command=self.connect)
         self.connect_button.pack(side="left", padx=4)
         ttk.Button(bar, text="Load picture…", command=self.ask_photo).pack(side="left", padx=(12, 0))
+        ttk.Button(bar, text="Take picture…", command=self.take_photo).pack(side="left", padx=(4, 0))
         ttk.Button(bar, text="Find knobs with Claude", command=self.find_knobs).pack(side="left", padx=4)
         ttk.Label(bar, text="Saved").pack(side="left", padx=(12, 4))
         self.saved_panel = tk.StringVar()
@@ -251,6 +253,21 @@ class PanelWindow:
             filetypes=[("Images", "*.jpg *.jpeg *.png *.webp"), ("All files", "*.*")])
         if path:
             self.load_photo(Path(path))
+
+    def take_photo(self) -> CameraWindow | None:
+        from msfs_mapper.gui_camera import CameraWindow
+
+        if not self.panel:
+            self.note.set("Connect the board first, so the picture is saved with it.")
+            return None
+        panel = self.panel
+
+        def taken(photo: Path) -> None:
+            if not self.closed and self.panel is panel:
+                self.load_photo(photo)
+
+        return CameraWindow(self.app, self.window, "Take a picture of the MobiFlight panel", "panel",
+                            taken, open_camera=self.app.open_camera)
 
     def load_photo(self, photo: Path) -> None:
         panel = self.panel

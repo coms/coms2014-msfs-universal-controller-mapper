@@ -22,6 +22,7 @@
 | `runtime/keyboard.py` | Keyboard knob as a virtual encoder device; Windows low-level keyboard hook |
 | `runtime/learn.py` | Interactive index confirmation for device definitions |
 | `runtime/board.py` | Read a MobiFlight board's inputs, turns and presses over USB serial |
+| `runtime/camera.py`, `gui_camera.py` | Taking a picture with a camera on the PC (OpenCV), for the setup photo and panel picture |
 | `runtime/panel_test.py`, `gui_panel.py`, `vision/panel.py` | Guided knob test on a picture: logic, window, finding knobs with Claude |
 | `mapping/knobs.py` | Place the radio and share scarce knobs before the general mapper runs |
 | `mobiflight.py` | Parse MobiFlight `.mcc` / `.mfproj` projects, recognise input functions, link `JS-` joystick inputs |

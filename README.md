@@ -89,6 +89,8 @@ argument to `run_msfs.bat` to send events to the simulator; other arguments are 
   red have no free control. ▶ marks the current phase. While the simulator runs with the same
   aircraft, steps marked *simulator* tick themselves, in the current phase only; click the others
   to tick them. The next phase starts when every step is ticked, or when you click its heading.
+- **Scan setup photo…** / **Take setup photo…**: read where your controllers sit from a photo file,
+  or from a picture taken there and then with a webcam or other camera on the PC (see below).
 - **Test MobiFlight knobs…**: try every knob on a picture of your panel (see below).
 - **Keyboard knob…**: use the rotary/volume knob on your keyboard (see below).
 - **Configure Mega pins…**: wiring for the custom-firmware Mega (see below).
@@ -117,12 +119,20 @@ Each plane model has one file holding its own checklists. Built-in files are in
 Included so far: **Cessna 172S** (every phase, before start through shutdown), condensed from published
 checklists listed in the file. For flight simulation only.
 
+### Taking pictures with the PC's camera
+
+*Take setup photo…* and *Take picture…* open a live preview from a webcam, USB camera or phone used
+as a webcam. Pick the camera if you have more than one, *Rotate* if it is mounted sideways, then
+*Take picture* (Space), *Retake* if needed, and *Use picture* (Enter). The picture is saved in
+`~/.msfs-mapper/captures/` and then used exactly like a loaded file. It needs OpenCV, which
+`pip install -e ".[sim]"` installs (or `pip install opencv-python` on its own).
+
 ### Testing MobiFlight knobs on a picture
 
 *Test MobiFlight knobs…* opens a window that finds out what every knob on your panel is:
 
 1. Close MobiFlight Connector (only one program can use a board at a time), pick the board, *Connect*.
-2. *Load picture…* of the panel. Claude marks the knobs on it, or you click each one yourself. Without
+2. *Load picture…* of the panel, or *Take picture…* with a camera on the PC. Claude marks the knobs on it, or you click each one yourself. Without
    a picture the board's inputs are shown as a plain grid.
 3. The app highlights one knob at a time and asks you to turn it right, turn it left and push it. What
    the board reports shows which input it is, whether it is wired backwards, and which button its push is.

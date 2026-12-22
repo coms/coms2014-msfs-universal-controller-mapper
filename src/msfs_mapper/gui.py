@@ -44,11 +44,13 @@ from msfs_mapper.models import (
 )
 from msfs_mapper.pipeline import Mapper, generate_mapping  # noqa: F401 - generate_mapping re-exported
 from msfs_mapper.profiles.store import Store
+from msfs_mapper.runtime.camera import Camera
 from msfs_mapper.runtime.checklist import ChecklistProgress
 from msfs_mapper.runtime.keyboard import KEY_PRESETS, KEYBOARD_INDEX, KNOB_ROLES, PRESS_ROLES, choice_for
 from msfs_mapper.vision.layout import POSITIONS
 
 if TYPE_CHECKING:
+    from msfs_mapper.gui_camera import CameraWindow
     from msfs_mapper.gui_panel import PanelWindow
 
 log = logging.getLogger(__name__)
@@ -98,6 +100,7 @@ class App:
         self._sim_aircraft: AircraftInfo | None = None
         self._sim_title: str | None = None  # the aircraft the sim had loaded when we last looked
         self.panel_window: PanelWindow | None = None
+        self.open_camera: Callable[[int], Any] = Camera  # tests swap in a fake camera
         self._results: queue.Queue[Callable[[], None]] = queue.Queue()
         self._busy = 0
 
@@ -132,7 +135,8 @@ class App:
         bar = ttk.Frame(self.root)
         bar.pack(fill="x", **pad)
         ttk.Button(bar, text="Refresh devices", command=self.refresh_devices).pack(side="left")
-        ttk.Button(bar, text="Scan setup photo…", command=self.ask_photo).pack(side="left", padx=4)
+        ttk.Button(bar, text="Scan setup photo…", command=self.ask_photo).pack(side="left", padx=(4, 0))
+        ttk.Button(bar, text="Take setup photo…", command=self.take_photo).pack(side="left", padx=4)
         ttk.Button(bar, text="Keyboard knob…", command=self.open_knob_dialog).pack(side="left")
         ttk.Button(bar, text="Test MobiFlight knobs…", command=self.open_panel_window).pack(
             side="left", padx=(4, 0))
@@ -429,6 +433,13 @@ class App:
             filetypes=[("Images", "*.jpg *.jpeg *.png *.webp"), ("All files", "*.*")])
         if path:
             self.scan_photo(Path(path))
+
+    def take_photo(self) -> CameraWindow:
+        """Photograph the setup with a camera on this PC, then scan it like a loaded photo."""
+        from msfs_mapper.gui_camera import CameraWindow
+
+        return CameraWindow(self, self.root, "Take a photo of your controller setup", "setup",
+                            self.scan_photo, open_camera=self.open_camera)
 
     def scan_photo(self, photo: Path) -> None:
         mapper = self.mapper()
