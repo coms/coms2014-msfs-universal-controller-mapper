@@ -184,7 +184,7 @@ class App:
         ttk.Button(tab, text="Untick all", command=self.reset_checklist).pack(side="bottom", anchor="w", pady=4)
         tree = self.checklist_tree = self._tree(
             tab, ("done", "step", "action", "control"), ("", "Step", "Do", "Your control"),
-            widths=(30, 270, 370, 290),
+            widths=(30, 230, 345, 355),
         )
         tree.column("done", stretch=False, anchor="center")
         bold = tkfont.nametofont("TkDefaultFont").copy()
@@ -761,10 +761,15 @@ class App:
             self._checklists = self.profile.checklists
             self._ticked.clear()
         model = mapper.library.find(self.profile.aircraft)
-        self.checklist_info.set(
-            f"{model.name}: {', '.join(c.phase.replace('_', ' ') for c in model.checklists)} from its plane file; "
-            "other phases are generic or AI-written." if model else
-            "No plane file for this aircraft: this checklist is generic or AI-written.")
+        stored = [c.phase for c in model.checklists] if model else []
+        if not model:
+            info = "No plane file for this aircraft: this checklist is generic or AI-written."
+        elif all(c.phase in stored for c in self._checklists):
+            info = f"{model.name}: the whole checklist comes from its plane file."
+        else:
+            info = (f"{model.name}: {', '.join(stored).replace('_', ' ')} from its plane file; "
+                    "other phases are generic or AI-written.")
+        self.checklist_info.set(info)
         controls = control_names(self.setup, self.mapping)
         for p, checklist in enumerate(self._checklists):
             tree.insert("", "end", iid=f"p{p}", tags="phase", values=(

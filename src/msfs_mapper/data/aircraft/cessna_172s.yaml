@@ -48,3 +48,117 @@ checklists:
       - {challenge: Low volts annunciator, response: CHECK OFF}
       - {challenge: Navigation lights, response: AS REQUIRED, function: nav_lights}
       - {challenge: Avionics bus 1 and 2, response: "ON", function: avionics}
+      - {challenge: Flaps, response: UP, function: flaps}
+      - {challenge: Mixture, response: LEAN FOR GROUND, function: mixture}
+      - {challenge: Flight plan and radios, response: SET}
+      - {challenge: Altimeters, response: SET}
+      - {challenge: Transponder, response: SET}
+  - phase: taxi
+    items:
+      - {challenge: Taxi light, response: "ON", function: taxi_lights}
+      - {challenge: Parking brake, response: RELEASE, function: parking_brake}
+      - {challenge: Brakes, response: TEST, function: brake_left}
+      - {challenge: Flight instruments, response: CHECK IN TURNS}
+  - phase: run_up
+    items:
+      - {challenge: Parking brake, response: SET, function: parking_brake}
+      - {challenge: Taxi light, response: "OFF", function: taxi_lights}
+      - {challenge: Flight controls (roll), response: FREE AND CORRECT, function: roll}
+      - {challenge: Flight controls (pitch), response: FREE AND CORRECT, function: pitch}
+      - {challenge: Flight instruments, response: "CHECK, NO RED X"}
+      - {challenge: Fuel selector, response: BOTH}
+      - {challenge: Mixture, response: RICH, function: mixture}
+      - {challenge: Autopilot (test), response: ENGAGE, function: ap_master}
+      - {challenge: Flight controls, response: CHECK YOU CAN OVERPOWER IT}
+      - {challenge: Autopilot (test), response: DISCONNECT, function: ap_disconnect}
+      - {challenge: Throttle, response: 1800 RPM, function: throttle}
+      - {challenge: Magnetos L and R, response: "CHECK (max drop 150, difference 50)"}
+      - {challenge: Engine and electrical gauges, response: CHECK}
+      - {challenge: Annunciators, response: "CHECK, NONE SHOWN"}
+      - {challenge: Throttle, response: "IDLE CHECK, THEN 1000 RPM", function: throttle}
+  - phase: before_takeoff
+    items:
+      - {challenge: Doors and windows, response: CLOSED AND LOCKED}
+      - {challenge: Magnetos, response: BOTH}
+      - {challenge: Elevator trim, response: TAKEOFF, function: elevator_trim}
+      - {challenge: Flaps, response: UP TO 10 DEGREES, function: flaps}
+      - {challenge: Altitude select (G1000), response: SET}
+      - {challenge: Navigation source (CDI), response: SELECT}
+      - {challenge: Pitot heat, response: AS REQUIRED, function: pitot_heat}
+      - {challenge: Landing light, response: "ON", function: landing_lights}
+      - {challenge: Taxi light, response: "ON", function: taxi_lights}
+      - {challenge: Strobes, response: "ON", function: strobe_lights}
+      - {challenge: Parking brake, response: RELEASE, function: parking_brake}
+  - phase: takeoff
+    items:
+      - {challenge: Mixture, response: "RICH (lean above 3000 ft)", function: mixture}
+      - {challenge: Throttle, response: FULL, function: throttle}
+      - {challenge: Rotate, response: 55 KIAS, function: pitch}
+      - {challenge: Climb speed, response: 70-80 KIAS, function: pitch}
+      - {challenge: Flaps, response: "UP (safe altitude, above 60 KIAS)", function: flaps}
+  - phase: climb
+    items:
+      - {challenge: Airspeed, response: 70-85 KIAS, function: pitch}
+      - {challenge: Throttle, response: FULL, function: throttle}
+      - {challenge: Mixture, response: "RICH (lean above 3000 ft)", function: mixture}
+      - {challenge: Elevator trim, response: SET, function: elevator_trim}
+  - phase: cruise
+    items:
+      - {challenge: Throttle, response: 2100-2700 RPM, function: throttle}
+      - {challenge: Elevator trim, response: ADJUST, function: elevator_trim}
+      - {challenge: Mixture, response: LEAN, function: mixture}
+      - {challenge: Engine and electrical gauges, response: CHECK}
+      - {challenge: Landing light, response: "OFF", function: landing_lights}
+      - {challenge: Taxi light, response: "OFF", function: taxi_lights}
+  - phase: descent
+    items:
+      - {challenge: Throttle, response: AS REQUIRED, function: throttle}
+      - {challenge: Mixture, response: ADJUST, function: mixture}
+      - {challenge: Altimeters, response: SET}
+      - {challenge: Altitude select (G1000), response: SET}
+      - {challenge: Navigation source (CDI), response: SELECT}
+      - {challenge: Fuel selector, response: BOTH}
+  # "Before landing" in the published checklists.
+  - phase: approach
+    items:
+      - {challenge: Seats and belts, response: SECURE}
+      - {challenge: Fuel selector, response: BOTH}
+      - {challenge: Mixture, response: RICH, function: mixture}
+      - {challenge: Landing light, response: "ON", function: landing_lights}
+      - {challenge: Taxi light, response: "ON", function: taxi_lights}
+      - {challenge: Autopilot, response: DISCONNECT, function: ap_disconnect}
+  - phase: landing
+    items:
+      - {challenge: Airspeed (flaps up), response: 65-75 KIAS, function: pitch}
+      - {challenge: Flaps, response: "AS REQUIRED (10 below 110, full below 85)", function: flaps}
+      - {challenge: Airspeed (full flaps), response: 60-70 KIAS, function: pitch}
+      - {challenge: Elevator trim, response: ADJUST, function: elevator_trim}
+      - {challenge: Touchdown, response: MAIN WHEELS FIRST, function: pitch}
+      - {challenge: Brakes, response: MINIMUM REQUIRED, function: brake_left}
+  - phase: after_landing
+    items:
+      - {challenge: Flaps, response: UP, function: flaps}
+      - {challenge: Landing light, response: "OFF", function: landing_lights}
+      - {challenge: Taxi light, response: "ON", function: taxi_lights}
+      - {challenge: Strobes, response: "OFF", function: strobe_lights}
+      - {challenge: Pitot heat, response: "OFF", function: pitot_heat}
+      - {challenge: Mixture, response: LEAN FOR GROUND, function: mixture}
+      - {challenge: Elevator trim, response: TAKEOFF, function: elevator_trim}
+  - phase: shutdown
+    items:
+      - {challenge: Parking brake, response: SET, function: parking_brake}
+      - {challenge: Taxi light, response: "OFF", function: taxi_lights}
+      - {challenge: Throttle, response: IDLE, function: throttle}
+      - {challenge: Avionics bus 1 and 2, response: "OFF", function: avionics}
+      - {challenge: Magnetos, response: CHECK GROUNDING}
+      - {challenge: Throttle, response: 1000 RPM, function: throttle}
+      - {challenge: Mixture, response: IDLE CUT-OFF, function: mixture}
+      - {challenge: Magnetos, response: "OFF"}
+      - {challenge: Master switch (alternator), response: "OFF", function: alternator}
+      - {challenge: Master switch (battery), response: "OFF", function: battery}
+      - {challenge: Standby battery (G1000), response: "OFF"}
+      - {challenge: Beacon, response: "OFF", function: beacon}
+      - {challenge: Navigation lights, response: "OFF", function: nav_lights}
+      - {challenge: Fuel selector, response: LEFT OR RIGHT}
+      - {challenge: Control lock and chocks, response: INSTALL}
+      - {challenge: Parking brake (once chocked), response: RELEASE, function: parking_brake}

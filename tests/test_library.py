@@ -4,7 +4,7 @@ from msfs_mapper import cli
 from msfs_mapper.aircraft.knowledge import AircraftAdvice
 from msfs_mapper.aircraft.library import AircraftLibrary
 from msfs_mapper.mapping.engine import heuristic_map
-from msfs_mapper.models import AircraftInfo, Checklist, ChecklistItem
+from msfs_mapper.models import PHASES, AircraftInfo, Checklist, ChecklistItem
 from msfs_mapper.pipeline import Mapper
 from msfs_mapper.profiles.store import Store
 
@@ -57,12 +57,11 @@ def test_other_aircraft_do_not_get_the_172s_checklist(aircraft):
 
 def test_172_start_steps_are_mapped_and_start_button_is_not_autostart(tmp_path, setup):
     profile = Mapper(Store(tmp_path)).aircraft_profile(C172)
-    assert phases(profile) == [
-        "before_start", "engine_start", "after_start", "before_takeoff", "takeoff", "approach", "landing"]
+    assert phases(profile) == list(PHASES)  # nothing left to the generic template
     bound = {b.function: b.control for b in heuristic_map(setup, profile).bindings}
     assert bound["engine_start"] == "magneto_start"
     assert "engine_autostart" not in profile.functions
-    needed = {i.function for c in profile.checklists[:3] for i in c.items if i.function}
+    needed = {i.function for c in profile.checklists for i in c.items if i.function}
     assert needed <= bound.keys()
 
 
@@ -72,10 +71,12 @@ def test_stored_checklist_wins_over_ai_and_adds_its_functions(tmp_path):
     claude, _ = fake_claude(AircraftAdvice(
         template="piston_single", functions=["throttle", "mixture"], checklists=[cruise, invented],
         custom_functions=[], notes=""))
-    profile = Mapper(Store(tmp_path), claude).aircraft_profile(C172)
-    assert phases(profile) == ["before_start", "engine_start", "after_start", "cruise"]
+    store = Store(tmp_path / "home")
+    AircraftLibrary(store.planes_dir).add(plane_file(tmp_path, title="DA40"))
+    profile = Mapper(store, claude).aircraft_profile(AircraftInfo(title="Diamond DA40", engine_type=0))
+    assert phases(profile) == ["engine_start", "cruise"]  # AI fills only the phases the file lacks
     assert "Invented" not in [i.challenge for c in profile.checklists for i in c.items]
-    assert {"engine_start", "battery", "fuel_pump"} <= set(profile.functions)
+    assert profile.functions == ["throttle", "mixture", "beacon"]
 
 
 def test_added_plane_overrides_builtin_and_applies_to_cached_profiles(tmp_path):
@@ -109,4 +110,5 @@ def test_planes_and_checklist_commands(tmp_path, monkeypatch, capsys):
     assert cli.main([*home, "map", "--title", "Cessna 172", "--checklist"]) == 0
     out = capsys.readouterr().out
     assert "Magnetos: START (10 seconds at most, then wait 20)  <- Alpha Flight Controls / Magneto START" in out
-    assert "Gear: DOWN\n" in out  # fixed gear: not reported as a missing control
+    assert cli.main([*home, "map", "--title", "Cessna 152", "--checklist"]) == 0
+    assert "Gear: DOWN\n" in capsys.readouterr().out  # fixed gear: not reported as a missing control

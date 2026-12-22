@@ -195,7 +195,7 @@ def test_checklist_tab_shows_steps_with_controls_and_ticks(app):
     app.build_mapping(False)
     app.wait_idle()
     tree = app.checklist_tree
-    assert "Cessna 172S Skyhawk SP: before start, engine start, after start" in app.checklist_info.get()
+    assert "Cessna 172S Skyhawk SP: the whole checklist" in app.checklist_info.get()
     assert ("☐", "Magnetos", "START (10 seconds at most, then wait 20)",
             "Alpha Flight Controls / Magneto START") in rows(tree)
     assert ("☐", "Fuel selector", "BOTH", "") in rows(tree)

@@ -104,7 +104,7 @@ Each plane model has one file holding its own checklists. Built-in files are in
 - After adding a plane you already have a mapping for, use *Rebuild* or `map --refresh` so newly
   needed functions get a control.
 
-Included so far: **Cessna 172S** (before start, engine start, after start), condensed from published
+Included so far: **Cessna 172S** (every phase, before start through shutdown), condensed from published
 checklists listed in the file. For flight simulation only.
 
 ### Keyboard volume knob
