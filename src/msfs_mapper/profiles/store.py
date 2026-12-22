@@ -22,6 +22,11 @@ class Store:
     def devices_dir(self) -> Path:
         return self.home / "devices"
 
+    @property
+    def planes_dir(self) -> Path:
+        """The user's own plane files; `aircraft/` holds generated profiles."""
+        return self.home / "planes"
+
     def _mapping_path(self, aircraft_key: str, fingerprint: str) -> Path:
         digest = hashlib.sha1(fingerprint.encode()).hexdigest()[:10]
         return self.home / "mappings" / f"{aircraft_key}__{digest}.json"

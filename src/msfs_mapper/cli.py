@@ -10,10 +10,12 @@ import threading
 from pathlib import Path
 
 from msfs_mapper.ai import AIError, Claude
+from msfs_mapper.aircraft.library import AircraftLibrary
 from msfs_mapper.mapping.engine import functions_for
 from msfs_mapper.models import (
     AircraftInfo,
     AircraftProfile,
+    Checklist,
     ControllerSetup,
     DetectedDevice,
     MappingProfile,
@@ -142,6 +144,53 @@ def print_mapping(setup: ControllerSetup, profile: AircraftProfile, mapping: Map
         print(f"  notes: {profile.notes}")
 
 
+def print_checklists(
+    checklists: list[Checklist], setup: ControllerSetup | None = None, mapping: MappingProfile | None = None
+) -> None:
+    """Every step, with the control that does it when a mapping is given."""
+    where: dict[str, str] = {}
+    if setup and mapping:
+        names = {d.key: d.detected.name for d in setup.devices}
+        where = {b.function: f"MobiFlight: {b.module} / {b.input}" for b in mapping.external if b.function}
+        where |= {b.function: f"{names.get(b.device, b.device)} / {b.control}" for b in mapping.bindings}
+    for checklist in checklists:
+        print(f"\n  {checklist.phase.replace('_', ' ').upper()}")
+        for item in checklist.items:
+            line = f"  [ ] {item.challenge}: {item.response}"
+            if item.function in where:
+                line += f"  <- {where[item.function]}"
+            elif mapping and item.function in mapping.unassigned_functions:
+                line += "  <- no free control"
+            print(line)
+
+
+def cmd_planes(args: argparse.Namespace) -> int:
+    library = AircraftLibrary(Store(args.home).planes_dir)
+    if args.add:
+        try:
+            model, path = library.add(args.add)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(f"saved {model.name} to {path}")
+        return 0
+    if args.id:
+        model = library.models.get(args.id)
+        if model is None:
+            print(f"error: no plane {args.id!r}; run `msfs-mapper planes` for the list", file=sys.stderr)
+            return 1
+        print(f"{model.name}  [other phases from template {model.template}]")
+        print_checklists(model.checklists)
+        for source in model.sources:
+            print(f"  source: {source}")
+        return 0
+    for model in library.models.values():
+        origin = "yours" if model.id in library.user_ids else "built-in"
+        print(f"{model.id:<20} {model.name}  ({origin}; {', '.join(c.phase for c in model.checklists)})")
+    print(f"your plane files: {library.user_dir}")
+    return 0
+
+
 def print_export(mapper: Mapper) -> None:
     result = mapper.last_export
     if result is None:
@@ -161,6 +210,8 @@ def cmd_map(args: argparse.Namespace) -> int:
     profile = mapper.aircraft_profile(_aircraft_from_args(args), refresh=args.refresh)
     mapping = mapper.mapping(setup, profile, refresh=args.refresh)
     print_mapping(setup, profile, mapping)
+    if args.checklist:
+        print_checklists(profile.checklists, setup, mapping)
     print_export(mapper)
     return 0
 
@@ -329,7 +380,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--engines", type=int, default=1)
     p.add_argument("--retractable", action="store_true", help="retractable landing gear")
     p.add_argument("--refresh", action="store_true", help="regenerate even if a mapping is saved")
+    p.add_argument("--checklist", action="store_true", help="also print each checklist step with its control")
     p.set_defaults(fn=cmd_map)
+
+    p = sub.add_parser("planes", help="list, show or add plane models with their own checklists")
+    p.add_argument("id", nargs="?", help="show this plane's checklists")
+    p.add_argument("--add", type=Path, metavar="FILE", help="check a plane .yaml file and add it to your library")
+    p.set_defaults(fn=cmd_planes)
 
 
     p = sub.add_parser("run", help="auto-map each aircraft as it loads and drive the sim")

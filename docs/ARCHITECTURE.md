@@ -11,6 +11,7 @@
 | `vision/layout.py` | Claude vision: device positions from a photo, drafts for unknown devices |
 | `aircraft/detect.py` | SimConnect polling of TITLE / ENGINE TYPE / gear etc., change detection |
 | `aircraft/templates.py` | Pick a checklist template, filter functions for the airframe |
+| `aircraft/library.py` | One file per plane model with its own checklists; user files override built-in ones |
 | `aircraft/knowledge.py` | Claude tailors the template to the specific aircraft/add-on |
 | `mapping/engine.py` | Deterministic scorer + greedy assignment; also the compatibility validator |
 | `mapping/ai_mapper.py` | Claude proposes a mapping; `merge` validates and back-fills from the heuristic |
@@ -34,6 +35,9 @@
   (`gear`, `lights.landing`); functions say which roles they accept. Generic roles (`switch`,
   `lever`, `encoder`) let spare hardware absorb leftover functions; a control with a specific
   purpose is never repurposed by the heuristic.
+- **Stored checklists beat generated ones.** `AircraftLibrary.apply` runs on every profile, after
+  the template or AI step and after the cache, so edits to a plane file show up without a refresh.
+  Functions its steps use are added to the profile so they get a control.
 - **Cockpit order is data.** Template function lists put axis functions in left-to-right cockpit
   order and device definitions list levers left to right; the stable tie-break preserves it.
 - **MobiFlight stays in charge of its own panels.** An import produces `ExternalBinding`s; the
@@ -63,5 +67,7 @@
   and the SimConnect events for each action (`axis`, `press`, `on`/`off`, `inc`/`dec`). Use
   `{calc: "..."}` for calculator code (run through the MobiFlight WASM module; `@` is the axis
   value on an axis).
+- **New plane model:** add `data/aircraft/<id>.yaml` (see `cessna_172s.yaml`), or for yourself only
+  `msfs-mapper planes --add <file>`.
 - **New aircraft class:** add `data/checklists/<id>.yaml` and teach `choose_template` when to
   pick it.

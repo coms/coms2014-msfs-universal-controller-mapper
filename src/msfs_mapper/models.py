@@ -9,10 +9,11 @@ The pipeline is:
 
 from __future__ import annotations
 
+import re
 from enum import Enum
-from typing import Literal
+from typing import Literal, get_args
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ControlKind(str, Enum):
@@ -157,8 +158,15 @@ class ChecklistItem(BaseModel):
     function: str | None = Field(default=None, description="SimFunction id this step operates")
 
 
+Phase = Literal[
+    "before_start", "engine_start", "after_start", "taxi", "run_up", "before_takeoff", "takeoff",
+    "climb", "cruise", "descent", "approach", "landing", "after_landing", "shutdown",
+]
+PHASES: tuple[str, ...] = get_args(Phase)  # in flight order
+
+
 class Checklist(BaseModel):
-    phase: Literal["before_takeoff", "takeoff", "approach", "landing", "after_landing"]
+    phase: Phase
     items: list[ChecklistItem]
 
 
@@ -177,6 +185,44 @@ class AircraftInfo(BaseModel):
     @property
     def key(self) -> str:
         return "".join(c.lower() if c.isalnum() else "-" for c in self.title).strip("-")
+
+
+class AircraftMatch(BaseModel):
+    """Which loaded aircraft a plane file is for. Unset fields match anything."""
+
+    title: str = Field(description="Regular expression searched in the title and ATC model, ignoring case")
+    engine_type: int | None = None
+    engine_count: int | None = None
+    retractable_gear: bool | None = None
+
+    @field_validator("title")
+    @classmethod
+    def _valid_regex(cls, value: str) -> str:
+        try:
+            re.compile(value)
+        except re.error as exc:
+            raise ValueError(f"not a valid regular expression: {exc}") from exc
+        return value
+
+    def matches(self, aircraft: AircraftInfo) -> bool:
+        return (
+            self.engine_type in (None, aircraft.engine_type)
+            and self.engine_count in (None, aircraft.engine_count)
+            and self.retractable_gear in (None, aircraft.retractable_gear)
+            and re.search(self.title, f"{aircraft.title} {aircraft.atc_model}", re.IGNORECASE) is not None
+        )
+
+
+class AircraftModel(BaseModel):
+    """A plane model's file in the aircraft library: its own checklists on top of a template."""
+
+    id: str = Field(pattern=r"^[a-z0-9_]+$")
+    name: str
+    template: str = Field(description="Checklist template for the phases this file does not have")
+    match: AircraftMatch
+    replace_functions: dict[str, str] = Field(default_factory=dict)
+    sources: list[str] = Field(default_factory=list)
+    checklists: list[Checklist] = Field(default_factory=list)
 
 
 class AircraftProfile(BaseModel):

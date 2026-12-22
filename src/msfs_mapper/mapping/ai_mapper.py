@@ -30,7 +30,7 @@ class ProposedMapping(BaseModel):
 
 
 SYSTEM = """You map a pilot's physical flight-sim controls to aircraft functions.
-Goals, in order: every function used in the takeoff and landing checklists gets a control;
+Goals, in order: every function used in the checklists gets a control;
 the control's physical shape and label match the function (a gear lever drives the gear, a
 two-position toggle drives lights, a rotary knob drives a selector); levers keep the real
 cockpit order left to right; controls the pilot reaches without looking (yoke buttons) get the

@@ -56,6 +56,8 @@ msfs-mapper import-mobiflight cockpit.mcc  # leave MobiFlight panels' functions 
 msfs-mapper keyboard-knob --enable --drives hdg   # keyboard volume knob turns the heading bug
 msfs-mapper map --title "Cessna 172" --engine-type 0     # preview a mapping offline
 msfs-mapper map --title "Robinson R44" --category Helicopter
+msfs-mapper planes                      # plane models with their own stored checklists
+msfs-mapper map --title "Cessna 172" --checklist   # each checklist step with its control
 msfs-mapper --no-ai gui                # open the desktop mapping interface
 msfs-mapper run --dry-run               # watch the sim, print what would be sent
 msfs-mapper run                         # the real thing
@@ -84,6 +86,24 @@ argument to `run_msfs.bat` to send events to the simulator; other arguments are 
 - **Keyboard knob…**: use the rotary/volume knob on your keyboard (see below).
 - **Configure Mega pins…**: wiring for the custom-firmware Mega (see below).
 - **Use Claude AI** switch: off = templates and heuristics only.
+
+### Plane library
+
+Each plane model has one file holding its own checklists. Built-in files are in
+`src/msfs_mapper/data/aircraft/`; yours go in `~/.msfs-mapper/planes/` and win over built-in ones.
+
+- `msfs-mapper planes` lists them, `msfs-mapper planes cessna_172s` prints one.
+- `msfs-mapper planes --add my_plane.yaml` checks a file and adds it to your library. Start from a
+  copy of [`cessna_172s.yaml`](src/msfs_mapper/data/aircraft/cessna_172s.yaml): `match` says which
+  aircraft titles it is for, and `function` on a step is an id from `data/functions.yaml` (leave it
+  out for steps you do by hand or with the mouse).
+- Stored phases replace the generic or AI-written ones, also with AI on. Phases the file doesn't
+  have still come from the template or AI, and so does everything for planes without a file.
+- After adding a plane you already have a mapping for, use *Rebuild* or `map --refresh` so newly
+  needed functions get a control.
+
+Included so far: **Cessna 172S** (before start, engine start, after start), condensed from published
+checklists listed in the file. For flight simulation only.
 
 ### Keyboard volume knob
 
@@ -185,7 +205,8 @@ Because `msfs-mapper` drives the sim itself, **clear the bindings for these devi
 controls menu** (an empty profile per device) so the two don't fight.
 
 Saved data lives in `~/.msfs-mapper` (override with `--home` or `MSFS_MAPPER_HOME`):
-`mappings/` per aircraft and hardware set, `aircraft/` cached aircraft profiles, `devices/` learned
+`mappings/` per aircraft and hardware set, `aircraft/` cached aircraft profiles, `planes/` your
+plane files with checklists, `devices/` learned
 or drafted device definitions, `positions.json` from the photo scan, `mobiflight.json` the imported
 MobiFlight inputs, `keyboard.json` the keyboard knob settings. Mappings are plain JSON —
 set `"locked": true` on a binding to pin it.
@@ -204,6 +225,7 @@ This is an early scaffold. What works and what doesn't yet:
 | Keyboard volume knob | Key decoding, mapping and window tested; the Windows keyboard hook itself is **not yet run on Windows** |
 | Function catalog (≈40 functions, standard SimConnect key events) | Implemented |
 | Checklist templates: helicopter, piston, turboprop, jet (split throttles for 2-4 engines) | Implemented; glider missing |
+| Plane library with per-model checklists | Implemented; one plane (Cessna 172S). Title matching and the `MAGNETO1_START` starter button are **untested against a running sim** |
 | Device catalog: Alpha, Bravo, Saitek pedals, T.16000M | **Button indices from community references, unverified** — run `learn` |
 | Logitech/Saitek Pro Flight Throttle Quadrant | 3 axes + 6 buttons cataloged; indices unverified — run `learn` |
 | VKB Gladiator NXT/EVO | Stick, twist, throttle, mini-stick, POV hat and buttons cataloged; indices unverified — run `learn` |

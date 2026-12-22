@@ -1,0 +1,50 @@
+# Cessna 172S Skyhawk SP (fuel injected), G1000 / Nav III; steps marked (G1000) don't apply to
+# the round-dial version. Condensed from the published checklists under `sources`.
+# For flight simulation only: in a real aircraft use its own POH and checklist.
+id: cessna_172s
+name: Cessna 172S Skyhawk SP
+template: piston_single
+# Leaves out carbureted and retractable 172s (172M, 172N, 172RG...): they start differently.
+match:
+  title: '^(?!.*172(?![ -]?sp?(?![a-z0-9]))(?:[a-z]{1,2}|[ -][a-z])(?![a-z0-9])).*(?:172|skyhawk)'
+  engine_type: 0
+  engine_count: 1
+  retractable_gear: false
+# The checklist starts the engine by hand; auto-start would skip every step of it.
+replace_functions: {engine_autostart: engine_start}
+sources:
+  - https://www.dbq.edu/media/Academics/Aviation/Forms/Cessna-172S---Normal-and-Emergency-Checklists.pdf
+  - https://chestercountyaviation.com/_files/ugd/c1fec2_ef1497008ac045aaaba43dd2de96df20.pdf
+  - https://tx435.cap.gov/media/cms/C172S_G1000_GFC700_AOA_ESP_GI275_NP_3EC5582BD6410.pdf
+checklists:
+  - phase: before_start
+    items:
+      - {challenge: Seats and belts, response: ADJUSTED AND LOCKED}
+      - {challenge: Brakes, response: TEST AND SET, function: parking_brake}
+      - {challenge: Circuit breakers, response: CHECK IN}
+      - {challenge: Electrical equipment, response: "OFF"}
+      - {challenge: Avionics bus 1 and 2, response: "OFF", function: avionics}
+      - {challenge: Fuel selector, response: BOTH}
+      - {challenge: Fuel shutoff valve, response: "ON (pushed in)"}
+  - phase: engine_start
+    items:
+      - {challenge: Throttle, response: OPEN 1/4 INCH, function: throttle}
+      - {challenge: Mixture, response: IDLE CUT-OFF, function: mixture}
+      - {challenge: Standby battery (G1000), response: "TEST 10 SECONDS, THEN ARM"}
+      - {challenge: Engine indications (G1000), response: "CHECK, NO RED X"}
+      - {challenge: Propeller area, response: CLEAR}
+      - {challenge: Master switch (battery), response: "ON", function: battery}
+      - {challenge: Master switch (alternator), response: "ON", function: alternator}
+      - {challenge: Beacon, response: "ON", function: beacon}
+      - {challenge: Fuel pump (skip priming if engine is warm), response: "ON", function: fuel_pump}
+      - {challenge: Mixture (priming), response: "FULL RICH UNTIL FUEL FLOW IS STABLE, THEN IDLE CUT-OFF", function: mixture}
+      - {challenge: Fuel pump, response: "OFF", function: fuel_pump}
+      - {challenge: Magnetos, response: "START (10 seconds at most, then wait 20)", function: engine_start}
+      - {challenge: Mixture (as engine starts), response: ADVANCE SMOOTHLY TO RICH, function: mixture}
+      - {challenge: Oil pressure, response: CHECK}
+  - phase: after_start
+    items:
+      - {challenge: Main and standby battery amps, response: CHECK CHARGING}
+      - {challenge: Low volts annunciator, response: CHECK OFF}
+      - {challenge: Navigation lights, response: AS REQUIRED, function: nav_lights}
+      - {challenge: Avionics bus 1 and 2, response: "ON", function: avionics}

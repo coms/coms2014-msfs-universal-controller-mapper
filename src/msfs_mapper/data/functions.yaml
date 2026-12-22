@@ -146,6 +146,11 @@
   roles: [engine.start, magneto.start]
   preferred_kinds: [button]
   actions: {press: ENGINE_AUTO_START}
+- id: engine_start
+  name: Magnetos / starter
+  roles: [magneto.start, engine.start]
+  preferred_kinds: [button]
+  actions: {press: MAGNETO1_START}
 - id: rotor_clutch
   name: Rotor clutch
   roles: [rotor.clutch, clutch, switch]

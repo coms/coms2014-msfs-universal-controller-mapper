@@ -7,6 +7,7 @@ from pathlib import Path
 
 from msfs_mapper.ai import AIError, Claude
 from msfs_mapper.aircraft.knowledge import advise
+from msfs_mapper.aircraft.library import AircraftLibrary
 from msfs_mapper.aircraft.templates import profile_from_template
 from msfs_mapper.data import function_catalog
 from msfs_mapper.devices.catalog import DeviceCatalog
@@ -33,6 +34,7 @@ class Mapper:
         self.store = store
         self.claude = claude
         self.catalog = DeviceCatalog(store.devices_dir)
+        self.library = AircraftLibrary(store.planes_dir)
         self.last_export: ExportResult | None = None
 
     def setup(self, detected: list[DetectedDevice]) -> ControllerSetup:
@@ -100,6 +102,10 @@ class Mapper:
         return imported
 
     def aircraft_profile(self, aircraft: AircraftInfo, refresh: bool = False) -> AircraftProfile:
+        # The library is applied after caching, so an edited plane file is picked up right away.
+        return self.library.apply(self._generated_profile(aircraft, refresh))
+
+    def _generated_profile(self, aircraft: AircraftInfo, refresh: bool) -> AircraftProfile:
         cached = None if refresh else self.store.load_aircraft(aircraft.key)
         if cached:
             return cached

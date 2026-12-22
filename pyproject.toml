@@ -36,6 +36,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 msfs_mapper = [
     "data/*.yaml",
+    "data/aircraft/*.yaml",
     "data/devices/*.yaml",
     "data/checklists/*.yaml",
     "data/firmware/mobiflight_mega/*.ino",
