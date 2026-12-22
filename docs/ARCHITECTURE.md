@@ -21,7 +21,10 @@
 | `runtime/checklist.py` | Which checklist steps are done: ticked by hand or from sim variables, current phase only |
 | `runtime/keyboard.py` | Keyboard knob as a virtual encoder device; Windows low-level keyboard hook |
 | `runtime/learn.py` | Interactive index confirmation for device definitions |
-| `mobiflight.py` | Parse MobiFlight `.mcc` projects, recognise input functions, link `JS-` joystick inputs |
+| `runtime/board.py` | Read a MobiFlight board's inputs, turns and presses over USB serial |
+| `runtime/panel_test.py`, `gui_panel.py`, `vision/panel.py` | Guided knob test on a picture: logic, window, finding knobs with Claude |
+| `mapping/knobs.py` | Place the radio and share scarce knobs before the general mapper runs |
+| `mobiflight.py` | Parse MobiFlight `.mcc` / `.mfproj` projects, recognise input functions, link `JS-` joystick inputs |
 | `mobiflight_export.py` | Write mappings into a copy of the MobiFlight project; `split` decides what MobiFlight runs |
 | `pipeline.py` | Cache-or-generate orchestration, AI with offline fallback |
 | `cli.py` | `devices`, `scan-setup`, `import-mobiflight`, `learn`, `map`, `run`, `gui` |
@@ -51,6 +54,14 @@
   of momentary inputs (`maintained=False`) are mapped again, restricted to `MOMENTARY` control
   kinds; maintained inputs stay exclusive. The router never sends
   anything for external bindings.
+- **Knobs are planned before everything else.** `KnobPlan` puts COM 1 on MobiFlight knobs, a selector
+  knob or the keyboard, then fills the selector's other positions; Claude's proposals can't move these.
+  A shared knob has several bindings that differ in `Binding.position`; the `Router` follows the
+  selector switch or the mode button. `MappingProfile.knobs` records which knobs were available, so
+  testing a panel re-plans the knobs of a saved mapping and keeps the rest.
+- **Tested panels are automatic devices.** Each saved panel becomes a device (index -10 and below)
+  offering only knobs that were seen turning both ways, are not marked not operable and are not used
+  by the user's own project. They stay out of the setup fingerprint, so saved mappings remain valid.
 - **The keyboard knob is just another device.** It enters the setup as a virtual device
   (index -1) whose controls carry the role the user picked, so the normal mapper assigns it. It is
   placed first so a picked role wins ties against other encoders. The hook swallows a key only

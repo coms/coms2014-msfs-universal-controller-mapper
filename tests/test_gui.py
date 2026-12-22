@@ -125,7 +125,7 @@ def test_sharing_checkbox(app):
     app.set_mobiflight_sharing(True)
     app.wait_idle()
     heading = [r for r in rows(app.mapping_tree) if r[0] == "Heading bug"]
-    assert heading == [("Heading bug", "Bravo Throttle Quadrant", "ap_knob", "auto, run by MobiFlight"),
+    assert heading == [("Heading bug", "Bravo Throttle Quadrant", "ap_knob at HDG", "auto"),
                        ("Heading bug", "Cockpit Mega", "HDG encoder", "MobiFlight")]
 
 

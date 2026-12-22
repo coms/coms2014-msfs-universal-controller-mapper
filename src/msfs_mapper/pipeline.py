@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from pathlib import Path
 
 from msfs_mapper.ai import AIError, Claude
@@ -13,8 +14,10 @@ from msfs_mapper.aircraft.templates import profile_from_template
 from msfs_mapper.data import function_catalog
 from msfs_mapper.devices.catalog import DeviceCatalog
 from msfs_mapper.devices.discovery import build_setup
+from msfs_mapper.devices.mobiflight import panel_devices
 from msfs_mapper.mapping.ai_mapper import ai_map
 from msfs_mapper.mapping.engine import functions_for, heuristic_map
+from msfs_mapper.mapping.knobs import knob_inventory, with_radios
 from msfs_mapper.mobiflight import ai_identify, import_project
 from msfs_mapper.mobiflight_export import ExportResult, export_path, export_project, split
 from msfs_mapper.models import (
@@ -24,6 +27,7 @@ from msfs_mapper.models import (
     DetectedDevice,
     MappingProfile,
     MobiFlightImport,
+    SetupDevice,
 )
 from msfs_mapper.profiles.store import Store
 
@@ -38,12 +42,19 @@ class Mapper:
         self.library = AircraftLibrary(store.planes_dir)
         self.last_export: ExportResult | None = None
 
-    def setup(self, detected: list[DetectedDevice]) -> ControllerSetup:
-        setup = build_setup(detected, self.catalog)
-        knob = self.store.load_keyboard()
-        if knob.enabled:
-            from msfs_mapper.runtime.keyboard import knob_device
+    def setup(self, detected: list[DetectedDevice], extra: Sequence[SetupDevice] = ()) -> ControllerSetup:
+        """Everything the pilot can touch. `extra` is hardware SDL can't see (the custom Mega)."""
+        from msfs_mapper.runtime.keyboard import knob_device, radio_knob_device, tunes_radio
 
+        setup = build_setup(detected, self.catalog)
+        setup.devices.extend(extra)
+        imported = self.store.load_mobiflight()
+        if self.store.load_settings().export_mobiflight:  # only MobiFlight can run its own boards
+            setup.devices.extend(panel_devices(self.store.load_panels(), imported))
+        knob = self.store.load_keyboard()
+        if tunes_radio(knob, other_radio_knob=_has_radio_knobs(setup, imported)):
+            setup.devices.insert(0 if knob.enabled else len(setup.devices), radio_knob_device(knob))
+        elif knob.enabled:
             # First, so a role the user picked for the knob wins ties against other encoders.
             setup.devices.insert(0, knob_device(knob))
         positions = self.store.load_positions()
@@ -104,7 +115,7 @@ class Mapper:
 
     def aircraft_profile(self, aircraft: AircraftInfo, refresh: bool = False) -> AircraftProfile:
         # The library is applied after caching, so an edited plane file is picked up right away.
-        return add_conditions(self.library.apply(self._generated_profile(aircraft, refresh)))
+        return with_radios(add_conditions(self.library.apply(self._generated_profile(aircraft, refresh))))
 
     def _generated_profile(self, aircraft: AircraftInfo, refresh: bool) -> AircraftProfile:
         cached = None if refresh else self.store.load_aircraft(aircraft.key)
@@ -132,6 +143,10 @@ class Mapper:
             and {b.function for b in previous.external} == handled
             and previous.external_shared == sharing
         ):
+            if previous.knobs != knob_inventory(setup):
+                # A panel was tested or a knob marked broken: re-plan the knobs, keep the rest.
+                previous = heuristic_map(setup, profile, previous, external, keep=True)
+                self.store.save_mapping(previous)
             self.export_mobiflight(setup, profile, previous)
             return previous
         mapping = None
@@ -170,6 +185,15 @@ class Mapper:
             return mapping
         result = split(setup, mapping, functions_for(profile), self.store.load_mobiflight())
         return mapping.model_copy(update={"bindings": result.kept})
+
+
+def _has_radio_knobs(setup: ControllerSetup, imported: MobiFlightImport | None) -> bool:
+    """Can MobiFlight or a selector knob tune the radio?"""
+    if imported and {"com1_mhz", "com1_khz"} <= imported.handled_functions():
+        return True
+    controls = [c for d in setup.devices for c in d.controls]
+    separate = [c for c in controls if not c.positions and {"radio.mhz", "radio.khz"} & set(c.roles)]
+    return len(separate) >= 2 or any("radio.mhz" in p.roles for c in controls for p in c.positions)
 
 
 def generate_mapping(

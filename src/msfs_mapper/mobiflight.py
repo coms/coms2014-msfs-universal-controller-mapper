@@ -1,4 +1,4 @@
-"""Import MobiFlight Connector projects (.mcc) so existing MobiFlight inputs are respected.
+"""Import MobiFlight Connector projects (.mcc, .mfproj) so existing MobiFlight inputs are respected.
 
 MobiFlight boards are Arduinos on a serial port, so SDL never sees them. Their inputs and what
 each one does are recorded in the .mcc project instead:
@@ -11,6 +11,13 @@ each one does are recorded in the .mcc project instead:
 The parser is deliberately tolerant: it reads attributes or child elements, ignores unknown
 tags, and treats any element carrying a `command`/`eventId`-style attribute as an action, so
 small format differences between MobiFlight versions don't break the import.
+
+Newer Connector versions save the same information as JSON (.mfproj):
+
+    {"ConfigFiles": [{"ConfigItems": [{"Type": "InputConfigItem", "Active": true, "Name": "Gear",
+      "Controller": {"Name": "Cockpit Mega", "Serial": "SN-123"},
+      "Device": {"Type": "Button", "Name": "Gear switch"},
+      "button": {"onPress": {"Type": "MSFS2020CustomInputAction", "Command": "(>K:GEAR_DOWN)"}}}]}]}
 """
 
 from __future__ import annotations
@@ -81,8 +88,48 @@ def _maintained(settings: ET.Element, input_type: str) -> bool:
     )
 
 
+def full_serial(name: str, serial: str) -> str:
+    """How MobiFlight writes a controller in .mcc files: boards "Name/ SN-1", joysticks "Name / JS-1"."""
+    return f"{name}{'/ ' if serial.startswith('SN-') else ' / '}{serial}"
+
+
+def _parse_json(text: str) -> list[ExternalBinding]:
+    try:
+        project = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise MobiFlightError(f"not a MobiFlight project (invalid JSON): {exc}") from exc
+    if not isinstance(project, dict) or not isinstance(project.get("ConfigFiles"), list):
+        raise MobiFlightError("no ConfigFiles found; is this a MobiFlight .mfproj project?")
+    bindings = []
+    for item in (i for f in project["ConfigFiles"] for i in f.get("ConfigItems") or []):
+        controller, device = item.get("Controller") or {}, item.get("Device") or {}
+        if (
+            item.get("Type") != "InputConfigItem" or item.get("Active") is False
+            or GENERATED_TAG in (item.get("Name") or "") or not (controller and device)
+        ):
+            continue
+        group = item.get("button") or item.get("encoder") or item.get("analog") or {}
+        actions = {t: a for t, a in group.items() if isinstance(a, dict)}
+        commands = [str(a[k]).strip() for a in actions.values()
+                    for k in ("Command", "EventId", "Path", "Value") if str(a.get(k) or "").strip()]
+        kind = device.get("Type", "")
+        bindings.append(ExternalBinding(
+            module=controller.get("Name", ""),
+            serial=full_serial(controller.get("Name", ""), controller.get("Serial", "")),
+            input=device.get("Name", ""),
+            input_type=kind,
+            maintained="Analog" in kind or (kind != "Encoder" and bool(actions.get("onRelease", {}).get("Command"))),
+            description=item.get("Name") or "",
+            commands=commands or [a["Type"] for a in actions.values() if a.get("Type")],
+        ))
+    return bindings
+
+
 def parse_project(source: Path | str) -> list[ExternalBinding]:
-    """Parse a .mcc file (path) or its XML text into one ExternalBinding per active input."""
+    """Parse a project file (path) or its text into one ExternalBinding per active input."""
+    text = source.read_text("utf-8-sig", errors="replace") if isinstance(source, Path) else source
+    if text.lstrip().startswith("{"):
+        return _parse_json(text)
     try:
         root = ET.parse(source).getroot() if isinstance(source, Path) else ET.fromstring(source)
     except ET.ParseError as exc:

@@ -65,7 +65,7 @@ checklists:
          when: {FLAPS_HANDLE_INDEX: 0}}
       - {challenge: Mixture, response: LEAN FOR GROUND, function: mixture,
          when: {'GENERAL_ENG_MIXTURE_LEVER_POSITION:1': [10, 89]}}
-      - {challenge: Flight plan and radios, response: SET}
+      - {challenge: Flight plan and radios, response: SET, function: com1_mhz}
       - {challenge: Altimeters, response: SET}
       - {challenge: Transponder, response: SET}
   - phase: taxi

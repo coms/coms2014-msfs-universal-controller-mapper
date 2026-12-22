@@ -12,6 +12,7 @@ import logging
 import queue
 import sys
 import threading
+import time
 from collections.abc import Callable, Iterator
 
 from msfs_mapper.models import (
@@ -19,6 +20,7 @@ from msfs_mapper.models import (
     DetectedDevice,
     DeviceDefinition,
     KeyboardKnob,
+    KnobPosition,
     PhysicalControl,
     SetupDevice,
 )
@@ -27,7 +29,9 @@ from msfs_mapper.runtime.inputs import ButtonChanged
 log = logging.getLogger(__name__)
 
 KEYBOARD_INDEX = -1  # virtual device index; SDL joysticks are numbered from 0
-INC, DEC, PRESS = 0, 1, 2  # virtual button numbers
+INC, DEC, PRESS, HOLD = 0, 1, 2, 3  # virtual button numbers
+HOLD_SECONDS = 0.5  # as a radio knob: a longer press swaps the frequencies
+RADIO_ROLE = "radio"
 
 # Windows virtual-key codes: (turn clockwise, turn counter-clockwise, press)
 KEY_PRESETS: dict[str, tuple[str, tuple[int, int, int]]] = {
@@ -44,6 +48,7 @@ KNOB_ROLES: dict[str, tuple[str, str]] = {
     "vs": ("Selected vertical speed", "encoder.vs"),
     "trim": ("Elevator trim", "trim.pitch"),
     "flaps": ("Flaps", "flaps"),
+    "radio": ("Radio: press = MHz / kHz / heading, hold = swap", RADIO_ROLE),
 }
 
 PRESS_ROLES: dict[str, tuple[str, str | None]] = {
@@ -60,6 +65,30 @@ def choice_for(choices: dict[str, tuple[str, str | None]], role: str | None) -> 
     return next((cid for cid, (_, r) in choices.items() if r == role), next(iter(choices)))
 
 
+def tunes_radio(config: KeyboardKnob, other_radio_knob: bool) -> bool:
+    """Is the keyboard the radio knob? Either the user said so, or nothing better is there."""
+    if config.enabled and config.knob_role == RADIO_ROLE:
+        return True
+    untouched = not config.enabled or (config.knob_role == "encoder" and config.press_role is None)
+    return config.radio_fallback and untouched and not other_radio_knob
+
+
+def radio_knob_device(config: KeyboardKnob) -> SetupDevice:
+    """The keyboard keys as one knob shared by MHz, kHz and the heading bug."""
+    controls = [
+        PhysicalControl(
+            id="knob", kind=ControlKind.ENCODER, label="Knob", roles=["encoder"], inc_button=INC,
+            dec_button=DEC, cycle_button=PRESS, verified=True, positions=[
+                KnobPosition(label="MHz", roles=["radio.mhz"]),
+                KnobPosition(label="kHz", roles=["radio.khz"]),
+                KnobPosition(label="HDG", roles=["encoder.hdg"]),
+            ]),
+        PhysicalControl(id="knob_hold", kind=ControlKind.BUTTON, label="Knob held down",
+                        roles=["radio.swap"], button=HOLD, verified=True),
+    ]
+    return _device(config, controls, automatic=not config.enabled)
+
+
 def knob_device(config: KeyboardKnob) -> SetupDevice:
     controls = [
         PhysicalControl(id="knob", kind=ControlKind.ENCODER, label="Knob",
@@ -68,7 +97,12 @@ def knob_device(config: KeyboardKnob) -> SetupDevice:
     if config.press_role:
         controls.append(PhysicalControl(id="knob_press", kind=ControlKind.BUTTON, label="Knob press",
                                         roles=[config.press_role], button=PRESS, verified=True))
+    return _device(config, controls)
+
+
+def _device(config: KeyboardKnob, controls: list[PhysicalControl], automatic: bool = False) -> SetupDevice:
     return SetupDevice(
+        automatic=automatic,
         detected=DetectedDevice(index=KEYBOARD_INDEX, name=config.name),
         definition=DeviceDefinition(name=config.name, manufacturer="Keyboard", vendor_id=0,
                                     product_id=0, controls=controls),
@@ -79,26 +113,39 @@ def knob_device(config: KeyboardKnob) -> SetupDevice:
 class KnobDecoder:
     """Turns key codes into virtual button events. Pure logic, shared by the hook and tests."""
 
-    def __init__(self, config: KeyboardKnob):
+    def __init__(self, config: KeyboardKnob, radio: bool = False, clock: Callable[[], float] = time.monotonic):
         inc, dec, press = KEY_PRESETS[config.keys][1]
         self.buttons = {inc: INC, dec: DEC}
-        if config.press_role:
+        self.radio = radio
+        self._clock = clock
+        self._pressed_at: float | None = None
+        if config.press_role or radio:
             self.buttons[press] = PRESS
 
     def decode(self, vk: int, pressed: bool) -> ButtonChanged | None:
         button = self.buttons.get(vk)
-        return None if button is None else ButtonChanged(KEYBOARD_INDEX, button, pressed)
+        if button is None:
+            return None
+        if button != PRESS or not self.radio:
+            return ButtonChanged(KEYBOARD_INDEX, button, pressed)
+        # Short or long press is only known on release. Holding a key repeats its key-down.
+        if pressed:
+            self._pressed_at = self._clock() if self._pressed_at is None else self._pressed_at
+            return None
+        held = self._clock() - self._pressed_at if self._pressed_at is not None else 0.0
+        self._pressed_at = None
+        return ButtonChanged(KEYBOARD_INDEX, HOLD if held >= HOLD_SECONDS else PRESS, True)
 
 
 class KeyboardKnobHook:
     """Windows low-level keyboard hook on its own thread. `capture(button)` decides, per key,
     whether the key is swallowed (the knob currently drives the sim) or passed on to Windows."""
 
-    def __init__(self, config: KeyboardKnob, capture: Callable[[int], bool]):
+    def __init__(self, config: KeyboardKnob, capture: Callable[[int], bool], radio: bool = False):
         if sys.platform != "win32":
             raise OSError("the keyboard knob needs Windows (it hooks the Windows keyboard)")
         self.config = config
-        self.decoder = KnobDecoder(config)
+        self.decoder = KnobDecoder(config, radio)
         self.capture = capture
         self.events: queue.Queue[ButtonChanged] = queue.Queue()
         self._thread_id = 0
@@ -158,8 +205,9 @@ class KeyboardKnobHook:
                     event = self.decoder.decode(info.vkCode, wparam in KEYDOWN)
                     if event is not None:
                         self.events.put(event)
-                        if self.config.suppress and self.capture(event.button):
-                            return 1
+                    button = self.decoder.buttons.get(info.vkCode)
+                    if button is not None and self.config.suppress and self.capture(button):
+                        return 1
             return user32.CallNextHookEx(hook, code, wparam, lparam)
 
         proc = HOOKPROC(callback)  # keep a reference: a collected callback crashes the process

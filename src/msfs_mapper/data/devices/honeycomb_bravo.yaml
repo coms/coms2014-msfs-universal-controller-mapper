@@ -1,6 +1,6 @@
 # Honeycomb Aeronautical Bravo Throttle Quadrant.
-# Indices are 0-based SDL indices from community references and are NOT verified
-# on hardware: run `msfs-mapper learn` once to confirm them.
+# Indices are 0-based SDL indices. They match the button numbers (minus 1) in MobiFlight Connector's
+# own Bravo definition but are NOT verified on hardware here: run `msfs-mapper learn` to confirm them.
 name: Bravo Throttle Quadrant
 manufacturer: Honeycomb
 vendor_id: 0x294B
@@ -17,14 +17,26 @@ controls:
   - {id: ap_hdg, kind: button, label: HDG, roles: [autopilot.hdg], button: 0}
   - {id: ap_nav, kind: button, label: NAV, roles: [autopilot.nav], button: 1}
   - {id: ap_apr, kind: button, label: APR, roles: [autopilot.apr], button: 2}
-  - {id: ap_rev, kind: button, label: REV, roles: [autopilot], button: 3}
+  - {id: ap_rev, kind: button, label: REV, roles: [autopilot, radio.swap], button: 3}
   - {id: ap_alt, kind: button, label: ALT, roles: [autopilot.alt], button: 4}
   - {id: ap_vs, kind: button, label: VS, roles: [autopilot.vs], button: 5}
   - {id: ap_ias, kind: button, label: IAS, roles: [autopilot.ias], button: 6}
   - {id: ap_master, kind: button, label: AP, roles: [autopilot.master], button: 7}
-  - {id: ap_knob, kind: encoder, label: Autopilot rotary knob, roles: [encoder.hdg, encoder.alt, encoder], inc_button: 12, dec_button: 13}
-  - {id: flaps_lever, kind: encoder, label: FLAPS lever (up / down), roles: [flaps], inc_button: 15, dec_button: 14}
-  - {id: trim_wheel, kind: encoder, label: Trim wheel, roles: [trim.pitch, trim], inc_button: 21, dec_button: 20}
+  # The selector switch left of the knob says what the knob does; each position holds a button down.
+  - id: ap_knob
+    kind: encoder
+    label: Autopilot rotary knob
+    roles: [encoder.hdg, encoder.alt, encoder]
+    inc_button: 12
+    dec_button: 13
+    positions:
+      - {label: IAS, button: 16, roles: [radio.mhz]}
+      - {label: CRS, button: 17, roles: [radio.khz]}
+      - {label: HDG, button: 18, roles: [encoder.hdg]}
+      - {label: VS, button: 19, roles: [encoder.vs]}
+      - {label: ALT, button: 20, roles: [encoder.alt]}
+  - {id: flaps_lever, kind: encoder, label: FLAPS lever (down / up), roles: [flaps], inc_button: 14, dec_button: 15}
+  - {id: trim_wheel, kind: encoder, label: Trim wheel, roles: [trim.pitch, trim], inc_button: 22, dec_button: 21}
   - {id: gear_lever, kind: switch, label: GEAR lever, roles: [gear], on_button: 31, off_button: 30}
   - {id: toggle_1, kind: switch, label: Toggle switch 1, roles: [switch], on_button: 33, off_button: 34}
   - {id: toggle_2, kind: switch, label: Toggle switch 2, roles: [switch], on_button: 35, off_button: 36}

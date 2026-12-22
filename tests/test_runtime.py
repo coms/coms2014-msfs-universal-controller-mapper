@@ -39,7 +39,7 @@ def test_router_sends_axis_switch_and_encoder_events(setup):
         AxisMoved(device=1, axis=0, value=1.0001),       # inside deadband: ignored
         ButtonChanged(device=1, button=31, pressed=True),  # gear lever down
         ButtonChanged(device=1, button=30, pressed=True),  # gear lever up
-        ButtonChanged(device=1, button=15, pressed=True),  # flaps lever down a notch
+        ButtonChanged(device=1, button=14, pressed=True),  # flaps lever down a notch
         ButtonChanged(device=0, button=29, pressed=True),  # Alpha LAND on
         ButtonChanged(device=0, button=29, pressed=False), # Alpha LAND off (single contact)
         ButtonChanged(device=1, button=31, pressed=False), # releases are ignored for two-contact switches

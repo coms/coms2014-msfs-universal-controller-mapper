@@ -4,6 +4,7 @@ from msfs_mapper import cli
 from msfs_mapper.aircraft.knowledge import AircraftAdvice
 from msfs_mapper.aircraft.library import AircraftLibrary
 from msfs_mapper.mapping.engine import heuristic_map
+from msfs_mapper.mapping.knobs import RADIO_FUNCTIONS
 from msfs_mapper.models import PHASES, AircraftInfo, Checklist, ChecklistItem
 from msfs_mapper.pipeline import Mapper
 from msfs_mapper.profiles.store import Store
@@ -76,7 +77,8 @@ def test_stored_checklist_wins_over_ai_and_adds_its_functions(tmp_path):
     profile = Mapper(store, claude).aircraft_profile(AircraftInfo(title="Diamond DA40", engine_type=0))
     assert phases(profile) == ["engine_start", "cruise"]  # AI fills only the phases the file lacks
     assert "Invented" not in [i.challenge for c in profile.checklists for i in c.items]
-    assert profile.functions == ["throttle", "mixture", "beacon"]
+    assert profile.functions[:3] == ["throttle", "mixture", "beacon"]
+    assert all(f in RADIO_FUNCTIONS for f in profile.functions[3:])
 
 
 def test_added_plane_overrides_builtin_and_applies_to_cached_profiles(tmp_path):

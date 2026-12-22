@@ -81,12 +81,15 @@ argument to `run_msfs.bat` to send events to the simulator; other arguments are 
   function it was recognised as; double-click an input to set or correct its function by hand.
 - **Aircraft**: type a title or *Read from sim*, then *Build mapping* (*Rebuild* ignores the saved
   mapping but keeps locked bindings).
+  While the window is open, an aircraft you load in the simulator is mapped by itself. One you typed in
+  stays until the simulator changes to another.
 - **Mapping** tab: each function with the control assigned to it, functions MobiFlight handles,
   and functions with no free control. Select rows and *Lock / unlock* to pin them.
 - **Checklist** tab: every step with what to do and which of your controls does it. Steps in
   red have no free control. ▶ marks the current phase. While the simulator runs with the same
   aircraft, steps marked *simulator* tick themselves, in the current phase only; click the others
   to tick them. The next phase starts when every step is ticked, or when you click its heading.
+- **Test MobiFlight knobs…**: try every knob on a picture of your panel (see below).
 - **Keyboard knob…**: use the rotary/volume knob on your keyboard (see below).
 - **Configure Mega pins…**: wiring for the custom-firmware Mega (see below).
 - **Use Claude AI** switch: off = templates and heuristics only.
@@ -114,6 +117,49 @@ Each plane model has one file holding its own checklists. Built-in files are in
 Included so far: **Cessna 172S** (every phase, before start through shutdown), condensed from published
 checklists listed in the file. For flight simulation only.
 
+### Testing MobiFlight knobs on a picture
+
+*Test MobiFlight knobs…* opens a window that finds out what every knob on your panel is:
+
+1. Close MobiFlight Connector (only one program can use a board at a time), pick the board, *Connect*.
+2. *Load picture…* of the panel. Claude marks the knobs on it, or you click each one yourself. Without
+   a picture the board's inputs are shown as a plain grid.
+3. The app highlights one knob at a time and asks you to turn it right, turn it left and push it. What
+   the board reports shows which input it is, whether it is wired backwards, and which button its push is.
+4. *No push* and *Skip* move on. **Not operable** marks a dead knob: it is crossed out on the picture
+   and never mapped. Press it again once the knob is repaired.
+
+*Rename…* tells the mapper what a knob is for: words such as `COM MHz`, `COM kHz`, `outer`, `inner`,
+`HDG`, `ALT`, `VS` or `TRIM` decide its job. The picture and the configuration are saved after every
+step in `~/.msfs-mapper/panels/<board serial>/` (`photo.jpg`, `panel.json`). Nothing is sent to the
+simulator or changed on the board.
+
+This works with boards running MobiFlight's own firmware and with our Mega sketch. Buttons behind a
+shift register or multiplexer can be tested but are not mapped.
+
+### Radios and shared knobs
+
+COM 1 gets the first of these that you have:
+
+| Hardware | Tuning | Swap |
+|---|---|---|
+| Two tested, free MobiFlight knobs | one for MHz, a different one for kHz | the kHz knob's push, else the MHz knob's |
+| Honeycomb Bravo | the autopilot knob with its selector at **IAS** (MHz) or **CRS** (kHz) | REV button |
+| Keyboard volume keys or knob | press Mute to step through MHz, kHz and heading | hold Mute for half a second |
+
+On the Bravo the other selector positions work the knob for heading (HDG), vertical speed (VS) and
+altitude (ALT). Other free MobiFlight knobs go to what the aircraft's checklist uses first (trim, for
+example), then to the autopilot selectors. NAV 1 and COM 2 are tuned with knobs that are left over.
+
+- MobiFlight's own boards are run by MobiFlight: load the exported project there. In MobiFlight you
+  can link that project to the aircraft so it opens by itself.
+- The Bravo knob and the keyboard are run by `msfs-mapper run`, because MobiFlight can't follow the
+  Bravo's selector from our export.
+- The keyboard is only used when nothing else can tune the radio, and while it is, the volume keys no
+  longer change the volume. Turn that off under *Keyboard knob…* or with
+  `msfs-mapper keyboard-knob --no-radio-fallback`.
+- Add-on aircraft with their own radio code may ignore the standard radio events.
+
 ### Keyboard volume knob
 
 Keyboards with a volume roller or rotary knob (Corsair, Logitech, Keychron, macro pads...) can
@@ -136,7 +182,7 @@ Set it up in the window (*Keyboard knob…*) or with
 ### MobiFlight Connector projects
 
 MobiFlight boards are Arduinos on a serial port, so they never show up as game controllers.
-Importing your MobiFlight Connector project (`.mcc`) tells the mapper what they already do:
+Importing your MobiFlight Connector project (`.mfproj`, or `.mcc` from older versions) tells the mapper what they already do:
 
 - each input's commands (`(>K:GEAR_DOWN)`, event ids, presets) are matched to the function
   catalog; with AI on, Claude identifies the rest (add-on L:vars, H:events);
@@ -152,7 +198,7 @@ Importing your MobiFlight Connector project (`.mcc`) tells the mapper what they 
 - joysticks that MobiFlight reads directly (serial `JS-…`, e.g. a Bravo button you configured in
   MobiFlight) have those buttons reserved, so the same button never fires two actions.
 
-MobiFlight keeps running your boards; your own `.mcc` file is never modified. A saved mapping is
+MobiFlight keeps running your boards; your own project file is never modified. A saved mapping is
 rebuilt automatically when the import changes.
 
 ### Exporting the mapping to MobiFlight (on by default)
@@ -166,7 +212,7 @@ controls; `msfs-mapper run` then leaves them alone, so nothing is sent twice.
 - Only controllers MobiFlight already knows are exported. MobiFlight identifies a joystick by an id
   that can't be read from USB, so it is learned from your project: configure any one input of a
   controller in MobiFlight once, save, re-import, and that controller is exported from then on.
-- Not exported (kept by `msfs-mapper run`): the keyboard knob and hats.
+- Not exported (kept by `msfs-mapper run`): the keyboard knob, the Bravo's selector knob and hats.
 - Re-exporting replaces the previous `[msfs-mapper]` configs; importing the exported file ignores
   them, so the two never feed back into each other.
 - Turn it off with the checkbox on the *MobiFlight* tab or `msfs-mapper mobiflight-export
@@ -228,8 +274,10 @@ This is an early scaffold. What works and what doesn't yet:
 | --- | --- |
 | Mapping engine, AI refinement + validation, profile storage | Implemented, unit-tested |
 | Desktop window (tkinter) | Implemented, tested under a virtual display |
-| MobiFlight `.mcc` import | Implemented and tested against a **hand-written** sample project; not yet checked against a real exported `.mcc` |
-| MobiFlight joystick button numbering (`Button N` → SDL index N-1) | Assumed, unverified |
+| MobiFlight `.mcc` / `.mfproj` import | Tested with sample projects; all 97 projects shipped in MobiFlight Connector's repository can be read |
+| MobiFlight knob test | Written from MobiFlight's firmware source and tested with a **simulated** board; not yet run with a real one |
+| Radio tuning | Mapping tested; the radio events are **not yet run** in a simulator |
+| MobiFlight joystick button numbering (`Button N` → SDL index N-1) | Fits MobiFlight's Bravo definition; unverified on hardware |
 | MobiFlight export | Written and tested against the format as known; joystick input names (`Button N`, `Axis X`...) and the axis value range are **unverified** until opened in MobiFlight |
 | Keyboard volume knob | Key decoding, mapping and window tested; the Windows keyboard hook itself is **not yet run on Windows** |
 | Function catalog (≈40 functions, standard SimConnect key events) | Implemented |

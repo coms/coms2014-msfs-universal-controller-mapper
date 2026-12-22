@@ -26,19 +26,24 @@ class AIError(RuntimeError):
     pass
 
 
-def image_block(path: Path) -> dict[str, Any]:
-    media_type = mimetypes.guess_type(path.name)[0] or "image/jpeg"
-    if media_type not in {"image/jpeg", "image/png", "image/gif", "image/webp"}:
-        raise AIError(f"unsupported image type {media_type} for {path}")
+def load_photo(path: Path) -> Image.Image:
+    """The picture the right way up, no larger than Claude looks at."""
     try:
         with Image.open(path) as image:
             # Phone photos are often stored sideways with an EXIF rotation tag; bake it in.
             image = ImageOps.exif_transpose(image).convert("RGB")
             image.thumbnail((MAX_IMAGE_EDGE, MAX_IMAGE_EDGE), Image.Resampling.LANCZOS)
-            buffer = io.BytesIO()
-            image.save(buffer, format="JPEG", quality=85)
+            return image
     except (OSError, UnidentifiedImageError) as e:
         raise AIError(f"cannot read image {path}: {e}") from e
+
+
+def image_block(path: Path) -> dict[str, Any]:
+    media_type = mimetypes.guess_type(path.name)[0] or "image/jpeg"
+    if media_type not in {"image/jpeg", "image/png", "image/gif", "image/webp"}:
+        raise AIError(f"unsupported image type {media_type} for {path}")
+    buffer = io.BytesIO()
+    load_photo(path).save(buffer, format="JPEG", quality=85)
     data = base64.standard_b64encode(buffer.getvalue()).decode("ascii")
     return {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}}
 

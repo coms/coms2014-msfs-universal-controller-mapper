@@ -284,3 +284,51 @@
   roles: [encoder.vs, encoder]
   preferred_kinds: [encoder]
   actions: {inc: AP_VS_VAR_INC, dec: AP_VS_VAR_DEC}
+
+# --- Radios ------------------------------------------------------------------
+# These tune the standby frequency; the swap makes it active. mapping/knobs.py places them.
+- id: com1_mhz
+  name: COM 1 MHz
+  roles: [radio.mhz]
+  preferred_kinds: [encoder]
+  actions: {inc: COM_RADIO_WHOLE_INC, dec: COM_RADIO_WHOLE_DEC}
+- id: com1_khz
+  name: COM 1 kHz
+  roles: [radio.khz]
+  preferred_kinds: [encoder]
+  actions: {inc: COM_RADIO_FRACT_INC, dec: COM_RADIO_FRACT_DEC}
+- id: com1_swap
+  name: COM 1 swap frequencies
+  roles: [radio.swap]
+  preferred_kinds: [button]
+  actions: {press: COM_STBY_RADIO_SWAP}
+- id: nav1_mhz
+  name: NAV 1 MHz
+  roles: [radio.mhz]
+  preferred_kinds: [encoder]
+  actions: {inc: NAV1_RADIO_WHOLE_INC, dec: NAV1_RADIO_WHOLE_DEC}
+- id: nav1_khz
+  name: NAV 1 kHz
+  roles: [radio.khz]
+  preferred_kinds: [encoder]
+  actions: {inc: NAV1_RADIO_FRACT_INC, dec: NAV1_RADIO_FRACT_DEC}
+- id: nav1_swap
+  name: NAV 1 swap frequencies
+  roles: [radio.swap]
+  preferred_kinds: [button]
+  actions: {press: NAV1_RADIO_SWAP}
+- id: com2_mhz
+  name: COM 2 MHz
+  roles: [radio.mhz]
+  preferred_kinds: [encoder]
+  actions: {inc: COM2_RADIO_WHOLE_INC, dec: COM2_RADIO_WHOLE_DEC}
+- id: com2_khz
+  name: COM 2 kHz
+  roles: [radio.khz]
+  preferred_kinds: [encoder]
+  actions: {inc: COM2_RADIO_FRACT_INC, dec: COM2_RADIO_FRACT_DEC}
+- id: com2_swap
+  name: COM 2 swap frequencies
+  roles: [radio.swap]
+  preferred_kinds: [button]
+  actions: {press: COM2_RADIO_SWAP}

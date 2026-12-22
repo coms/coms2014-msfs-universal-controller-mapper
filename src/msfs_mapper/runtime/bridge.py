@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import ctypes
 import logging
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from msfs_mapper.models import (
@@ -116,6 +117,20 @@ class SimConnectExecutor:
         event(value)
 
 
+@dataclass
+class SharedKnob:
+    """A knob whose job depends on a selector switch, or on how often its mode button was pressed."""
+
+    name: str
+    control: PhysicalControl
+    jobs: dict[str, tuple[str, FunctionActions]] = field(default_factory=dict)  # position -> (function, actions)
+    position: str | None = None
+
+    def step(self) -> None:
+        order = [p.label for p in self.control.positions if p.label in self.jobs]
+        self.position = order[(order.index(self.position) + 1) % len(order)] if self.position in order else order[0]
+
+
 class Router:
     """Precomputes lookup tables so each input event is a dict hit."""
 
@@ -125,8 +140,18 @@ class Router:
         mapping: MappingProfile,
         functions: dict[str, SimFunction],
         executor: Executor,
+        held: Callable[[int, int], bool] | None = None,
+        announce: Callable[[str], None] = log.info,
     ):
+        """`held(device, button)` tells where a selector switch already stands; `announce` is told
+        what a shared knob does whenever that changes."""
         self.executor = executor
+        self._held = held
+        self._announce = announce
+        self._shared: dict[tuple[int, str], SharedKnob] = {}
+        self._turns: dict[tuple[int, int], tuple[SharedKnob, bool]] = {}
+        self._selectors: dict[tuple[int, int], tuple[SharedKnob, str]] = {}
+        self._cycles: dict[tuple[int, int], SharedKnob] = {}
         self._axes: dict[tuple[int, int], tuple[SimAction, bool]] = {}
         self._buttons: dict[tuple[int, int, bool], SimAction] = {}
         self._hats: dict[tuple[int, int], tuple[SimAction, SimAction]] = {}
@@ -140,7 +165,49 @@ class Router:
             if device is None or function is None or control is None:
                 log.warning("skipping stale binding %s/%s", binding.device, binding.control)
                 continue
-            self._register(device.detected.index, control, function.actions, binding.invert)
+            if device.detected.index < -1:
+                continue  # a stock MobiFlight board: only MobiFlight Connector can read it
+            if binding.position is not None:
+                self._share(device.detected.index, device.detected.name, control, binding.position, function)
+            else:
+                self._register(device.detected.index, control, function.actions, binding.invert)
+
+    def _share(
+        self, index: int, device: str, control: PhysicalControl, position: str, function: SimFunction
+    ) -> None:
+        knob = self._shared.get((index, control.id))
+        if knob is None:
+            knob = self._shared[(index, control.id)] = SharedKnob(f"{device} {control.label or control.id}", control)
+            self._turns[(index, control.inc_button)] = (knob, True)
+            self._turns[(index, control.dec_button)] = (knob, False)
+            for p in control.positions:
+                if p.button is not None:
+                    self._selectors[(index, p.button)] = (knob, p.label)
+            if control.cycle_button is not None:
+                self._cycles[(index, control.cycle_button)] = knob
+        knob.jobs[position] = (function.name, function.actions)
+
+    def _turn(self, device: int, knob: SharedKnob, clockwise: bool) -> None:
+        if knob.position is None:  # not moved since we started
+            if knob.control.cycle_button is not None:
+                knob.step()
+            elif self._held:
+                knob.position = next((p.label for p in knob.control.positions
+                                      if p.button is not None and self._held(device, p.button)), None)
+        if knob.position not in knob.jobs:
+            return
+        actions = knob.jobs[knob.position][1]
+        self.executor.send(actions.inc if clockwise else actions.dec)
+
+    def _set_position(self, knob: SharedKnob, position: str | None) -> None:
+        if position is None:
+            if knob.position is None:
+                knob.step()  # where it stood until now
+            knob.step()
+        else:
+            knob.position = position
+        job = knob.jobs.get(knob.position)
+        self._announce(f"{knob.name}: {job[0] if job else 'nothing on ' + str(knob.position)}")
 
     def _register(
         self, index: int, control: PhysicalControl, actions: FunctionActions, invert: bool
@@ -165,7 +232,10 @@ class Router:
                 self._hats[(index, control.hat)] = (actions.inc, actions.dec)
 
     def handles(self, device: int, button: int) -> bool:
-        return (device, button, True) in self._buttons or (device, button, False) in self._buttons
+        return (
+            (device, button, True) in self._buttons or (device, button, False) in self._buttons
+            or (device, button) in self._turns or (device, button) in self._cycles
+        )
 
     def handle(self, event: InputEvent) -> None:
         if isinstance(event, AxisMoved):
@@ -178,6 +248,14 @@ class Router:
             value = -event.value if invert else event.value
             self.executor.send(action, int(round(value * SIM_AXIS_MAX)))
         elif isinstance(event, ButtonChanged):
+            key = (event.device, event.button)
+            if event.pressed:
+                if key in self._turns:
+                    self._turn(event.device, *self._turns[key])
+                elif key in self._selectors:
+                    self._set_position(*self._selectors[key])
+                elif key in self._cycles:
+                    self._set_position(self._cycles[key], None)
             action = self._buttons.get((event.device, event.button, event.pressed))
             if action is not None:
                 self.executor.send(action)

@@ -27,6 +27,15 @@ class ControlKind(str, Enum):
     HAT = "hat"            # 8-way POV hat
 
 
+class KnobPosition(BaseModel):
+    """One of several jobs a shared knob can have, chosen by a selector switch or a mode button."""
+
+    label: str
+    roles: list[str] = Field(default_factory=list)
+    # Button held down while the selector is in this position; None when `cycle_button` steps through.
+    button: int | None = None
+
+
 class PhysicalControl(BaseModel):
     """One control on a device, addressed by its HID indices."""
 
@@ -43,6 +52,11 @@ class PhysicalControl(BaseModel):
     dec_button: int | None = None
     hat: int | None = None
     verified: bool = Field(default=False, description="Indices confirmed with `msfs-mapper learn`")
+    # Hidden from the schema Claude fills in: these come from the catalog and from tested panels.
+    positions: SkipJsonSchema[list[KnobPosition]] = Field(default_factory=list)
+    cycle_button: SkipJsonSchema[int | None] = None
+    mobiflight_input: SkipJsonSchema[str] = ""  # input name on a MobiFlight board
+    reversed: SkipJsonSchema[bool] = False  # MobiFlight knob wired the other way round
 
 
 class DeviceDefinition(BaseModel):
@@ -86,6 +100,9 @@ class SetupDevice(BaseModel):
     detected: DetectedDevice
     definition: DeviceDefinition | None = None
     position: str = "center"
+    # Added by the app rather than found on USB (tested panels, the keyboard as a radio knob).
+    # Left out of the fingerprint, so such a device never orphans a saved mapping.
+    automatic: bool = False
 
     @property
     def key(self) -> str:
@@ -101,7 +118,7 @@ class ControllerSetup(BaseModel):
 
     def fingerprint(self) -> str:
         """Identifies a hardware combination so mappings can be reused across sessions."""
-        return "+".join(sorted(d.key for d in self.devices))
+        return "+".join(sorted(d.key for d in self.devices if not d.automatic))
 
 
 # ---------------------------------------------------------------------------
@@ -277,6 +294,7 @@ class Binding(BaseModel):
     invert: bool = False
     locked: bool = Field(default=False, description="User-pinned; never changed by re-mapping")
     reason: str = ""
+    position: str | None = Field(default=None, description="KnobPosition.label, on a shared knob")
 
 
 class ExternalBinding(BaseModel):
@@ -299,7 +317,7 @@ class ExternalBinding(BaseModel):
 
 
 class MobiFlightImport(BaseModel):
-    project: str = Field(description="Path of the imported .mcc file")
+    project: str = Field(description="Path of the imported .mcc or .mfproj file")
     bindings: list[ExternalBinding] = Field(default_factory=list)
     # Also map functions of momentary MobiFlight inputs (buttons, knobs) to our own momentary
     # controls. Functions of maintained inputs (switches, levers) are never doubled.
@@ -330,6 +348,8 @@ class KeyboardKnob(BaseModel):
     knob_role: str = "encoder"
     # Role for pressing the knob, or None to leave the press key alone (e.g. keep Mute working).
     press_role: str | None = None
+    # Tune the radio with these keys when no MobiFlight panel or selector knob can.
+    radio_fallback: bool = True
     # Swallow the keys while they drive the sim, so Windows volume doesn't change as you turn.
     suppress: bool = True
 
@@ -349,3 +369,60 @@ class MappingProfile(BaseModel):
     external: list[ExternalBinding] = Field(default_factory=list)
     external_shared: bool = Field(default=False, description="MobiFlightImport.allow_shared when built")
     source: Literal["heuristic", "ai", "user"] = "heuristic"
+    # The knobs available when this was built; a change (a panel tested, a knob marked broken)
+    # re-plans them without starting the whole mapping over.
+    knobs: str = ""
+
+
+# ---------------------------------------------------------------------------
+# Tested MobiFlight panels
+# ---------------------------------------------------------------------------
+
+
+class BoardInput(BaseModel):
+    """An input a MobiFlight board says it has."""
+
+    name: str
+    kind: Literal["encoder", "button", "analog", "other"]
+
+
+class Board(BaseModel):
+    name: str
+    serial: str = ""
+    firmware: Literal["mobiflight", "msfs-mapper"] = "mobiflight"
+    inputs: list[BoardInput] = Field(default_factory=list)
+
+
+class PanelControl(BaseModel):
+    """A knob or button on the picture of a panel, and which board input it turned out to be."""
+
+    label: str = ""
+    kind: Literal["knob", "button"] = "knob"
+    # Centre and radius as fractions of the picture's width (x, radius) and height (y).
+    x: float = 0.5
+    y: float = 0.5
+    radius: float = 0.03
+    expects: str = Field(default="", description="The input this must be, when there is no picture")
+    encoder: str | None = None
+    reversed: bool = False
+    push: str | None = Field(default=None, description="Button input: the knob's push, or the button")
+    tested_right: bool = False
+    tested_left: bool = False
+    no_push: bool = False
+    skipped: bool = False
+    broken: bool = Field(default=False, description="Marked not operable; never mapped")
+
+    @property
+    def turns(self) -> bool:
+        return self.encoder is not None and self.tested_right and self.tested_left
+
+
+class Panel(BaseModel):
+    board: Board
+    photo: str = Field(default="", description="File name of the picture, next to the panel file")
+    controls: list[PanelControl] = Field(default_factory=list)
+
+    @property
+    def id(self) -> str:
+        raw = self.board.serial or self.board.name
+        return "".join(c.lower() if c.isalnum() else "-" for c in raw).strip("-") or "panel"

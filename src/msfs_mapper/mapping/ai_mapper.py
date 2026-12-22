@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from msfs_mapper.ai import Claude
 from msfs_mapper.mapping.engine import MOMENTARY, free_slots, functions_for, heuristic_map, is_compatible
+from msfs_mapper.mapping.knobs import OPTIONAL_FUNCTIONS, RADIO_FUNCTIONS, is_planned
 from msfs_mapper.models import (
     AircraftProfile,
     Binding,
@@ -37,7 +38,8 @@ cockpit order left to right; controls the pilot reaches without looking (yoke bu
 time-critical functions (autopilot disconnect, trim). A control can drive one function only and
 only through a kind of action listed for that function. Functions listed as handled by
 MobiFlight are already on the pilot's MobiFlight panels: do not map them again, except those
-listed as shareable, which may also go on a button, encoder or hat. Return the full mapping."""
+listed as shareable, which may also go on a button, encoder or hat. Leave the locked bindings and
+their controls as they are. Return the full mapping."""
 
 
 def ai_map(
@@ -59,7 +61,7 @@ def ai_map(
         "functions_by_priority": [
             {"id": fid, "name": functions[fid].name,
              "actions": [k for k, v in functions[fid].actions if v is not None]}
-            for fid in profile.functions if fid in functions
+            for fid in profile.functions if fid in functions and fid not in RADIO_FUNCTIONS
         ],
         "devices": [
             {"device": d.key, "name": d.detected.name, "position": d.position,
@@ -67,7 +69,7 @@ def ai_map(
             for d in setup.devices
         ],
         "baseline_mapping": [b.model_dump(mode="json", include={"device", "control", "function"}) for b in baseline.bindings],
-        "locked": [b.model_dump(mode="json") for b in baseline.bindings if b.locked],
+        "locked": [b.model_dump(mode="json") for b in baseline.bindings if b.locked or is_planned(b)],
         "handled_by_mobiflight": [
             {"function": b.function, "panel": b.module, "input": b.input} for b in baseline.external
         ],
@@ -91,7 +93,7 @@ def merge(
     """Accept valid AI bindings, keep locked ones, and back-fill the rest from the baseline."""
     functions = functions_for(profile)
     by_slot = {(s.device.key, s.control.id): s for s in free_slots(setup, external)}
-    bindings = [b for b in baseline.bindings if b.locked]
+    bindings = [b for b in baseline.bindings if b.locked or is_planned(b)]
     used_controls = {(b.device, b.control) for b in bindings}
     exclusive = external.exclusive_functions() if external else set()
     shared = external.shared_functions() if external else set()
@@ -103,7 +105,7 @@ def merge(
         if (
             slot is None or function is None
             or (binding.device, binding.control) in used_controls
-            or binding.function in used_functions
+            or binding.function in used_functions or binding.function in RADIO_FUNCTIONS
             or not is_compatible(function, slot.control)
             or (binding.function in shared and slot.control.kind not in MOMENTARY)
         ):
@@ -115,7 +117,7 @@ def merge(
 
     accepted_ai = sum(accept(Binding(**p.model_dump())) for p in proposal.bindings)
     for binding in baseline.bindings:
-        if not binding.locked:
+        if not (binding.locked or is_planned(binding)):
             accept(binding)
 
     order = {fid: i for i, fid in enumerate(profile.functions)}
@@ -125,9 +127,11 @@ def merge(
         setup_fingerprint=baseline.setup_fingerprint,
         bindings=bindings,
         unassigned_functions=[
-            f for f in profile.functions if f in functions and f not in used_functions | shared
+            f for f in profile.functions
+            if f in functions and f not in used_functions | shared | OPTIONAL_FUNCTIONS
         ],
         external=baseline.external,
         external_shared=baseline.external_shared,
+        knobs=baseline.knobs,
         source="ai" if accepted_ai else "heuristic",
     )

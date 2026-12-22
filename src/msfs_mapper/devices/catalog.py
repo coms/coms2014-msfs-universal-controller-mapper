@@ -24,7 +24,17 @@ class DeviceCatalog:
         if user_dir and user_dir.is_dir():
             for path in sorted(user_dir.glob("*.json")):
                 definition = DeviceDefinition.model_validate_json(path.read_text("utf-8"))
-                self._by_usb[definition.usb_id] = definition
+                self._by_usb[definition.usb_id] = self._with_positions(definition)
+
+    def _with_positions(self, definition: DeviceDefinition) -> DeviceDefinition:
+        """Files saved before knobs had selector positions get them from the built-in definition."""
+        builtin = self._by_usb.get(definition.usb_id)
+        positions = {c.id: c.positions for c in builtin.controls if c.positions} if builtin else {}
+        return definition.model_copy(update={"controls": [
+            c.model_copy(update={"positions": positions[c.id]})
+            if c.id in positions and not c.positions and c.kind == "encoder" else c
+            for c in definition.controls
+        ]})
 
     def lookup(self, usb_id: str | None) -> DeviceDefinition | None:
         return self._by_usb.get(usb_id) if usb_id else None

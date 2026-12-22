@@ -20,13 +20,14 @@ from collections.abc import Callable
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import anthropic
 
 from msfs_mapper.ai import AIError, Claude
 from msfs_mapper.aircraft.library import AircraftLibrary
 from msfs_mapper.data import function_catalog
+from msfs_mapper.devices.mobiflight import is_board
 from msfs_mapper.firmware_config import load_mobiflight_config, save_mobiflight_config
 from msfs_mapper.mapping.engine import control_names, functions_for
 from msfs_mapper.mobiflight import MobiFlightError
@@ -46,6 +47,9 @@ from msfs_mapper.profiles.store import Store
 from msfs_mapper.runtime.checklist import ChecklistProgress
 from msfs_mapper.runtime.keyboard import KEY_PRESETS, KEYBOARD_INDEX, KNOB_ROLES, PRESS_ROLES, choice_for
 from msfs_mapper.vision.layout import POSITIONS
+
+if TYPE_CHECKING:
+    from msfs_mapper.gui_panel import PanelWindow
 
 log = logging.getLogger(__name__)
 
@@ -92,6 +96,8 @@ class App:
         self._library = AircraftLibrary()
         self._sim: Any | None = None  # only touched by the one sim-reading thread at a time
         self._sim_aircraft: AircraftInfo | None = None
+        self._sim_title: str | None = None  # the aircraft the sim had loaded when we last looked
+        self.panel_window: PanelWindow | None = None
         self._results: queue.Queue[Callable[[], None]] = queue.Queue()
         self._busy = 0
 
@@ -128,6 +134,8 @@ class App:
         ttk.Button(bar, text="Refresh devices", command=self.refresh_devices).pack(side="left")
         ttk.Button(bar, text="Scan setup photo…", command=self.ask_photo).pack(side="left", padx=4)
         ttk.Button(bar, text="Keyboard knob…", command=self.open_knob_dialog).pack(side="left")
+        ttk.Button(bar, text="Test MobiFlight knobs…", command=self.open_panel_window).pack(
+            side="left", padx=(4, 0))
         ttk.Button(bar, text="Configure Mega pins…", command=self.configure_mega).pack(side="left", padx=4)
         ttk.Button(bar, text="API key…", command=self.open_api_key_dialog).pack(side="left")
 
@@ -358,7 +366,14 @@ class App:
             if d.detected.index == KEYBOARD_INDEX:
                 self.devices.insert("", "end", iid=str(i), values=(
                     d.detected.name, "Keyboard keys", KEY_PRESETS[self.store.load_keyboard().keys][0],
-                    "Rotary knob", d.position, f"{len(d.controls)} controls"))
+                    "Radio knob (nothing better found)" if d.automatic else "Rotary knob", d.position,
+                    f"{len(d.controls)} controls"))
+                continue
+            if is_board(d):
+                knobs = sum(c.kind == "encoder" for c in d.controls)
+                self.devices.insert("", "end", iid=str(i), values=(
+                    d.detected.name, "MobiFlight", d.detected.guid.split("/ ")[-1], "Tested panel", d.position,
+                    f"{knobs} free knobs, {len(d.controls) - knobs} buttons"))
                 continue
             catalog = f"{d.definition.manufacturer} {d.definition.name}".strip() if d.definition else "unknown"
             verified = sum(c.verified for c in d.controls)
@@ -486,6 +501,7 @@ class App:
         drives = tk.StringVar(value=KNOB_ROLES[choice_for(KNOB_ROLES, knob.knob_role)][0])
         press = tk.StringVar(value=PRESS_ROLES[choice_for(PRESS_ROLES, knob.press_role)][0])
         suppress = tk.BooleanVar(value=knob.suppress)
+        fallback = tk.BooleanVar(value=knob.radio_fallback)
 
         ttk.Checkbutton(frame, text="Use the rotary knob on my keyboard", variable=enabled).grid(
             row=0, column=0, columnspan=2, sticky="w")
@@ -499,11 +515,14 @@ class App:
                 row=row, column=1, sticky="we", padx=(8, 0))
         ttk.Checkbutton(frame, text="Stop Windows changing the volume while the knob flies the plane",
                         variable=suppress).grid(row=4, column=0, columnspan=2, sticky="w", pady=4)
+        ttk.Checkbutton(frame, text="Tune the radio with these keys when no MobiFlight or Bravo knob can",
+                        variable=fallback).grid(row=5, column=0, columnspan=2, sticky="w")
         ttk.Label(frame, foreground="gray", wraplength=420, text=(
             "Most volume knobs send Volume Up / Down / Mute. If your keyboard software lets you "
             "reprogram the knob, F13 / F14 / F15 keeps it separate from your media keys. "
-            "The knob is read while `msfs-mapper run` is running (Windows only).")).grid(
-            row=5, column=0, columnspan=2, sticky="w", pady=(4, 8))
+            "As the radio knob, a press steps through MHz, kHz and heading, and holding it swaps the "
+            "frequencies. The knob is read while `msfs-mapper run` is running (Windows only).")).grid(
+            row=6, column=0, columnspan=2, sticky="w", pady=(4, 8))
 
         def by_label(choices: dict, label: str) -> str:
             return next(cid for cid, (text, *_) in choices.items() if text == label)
@@ -515,10 +534,11 @@ class App:
                 knob_role=KNOB_ROLES[by_label(KNOB_ROLES, drives.get())][1],
                 press_role=PRESS_ROLES[by_label(PRESS_ROLES, press.get())][1],
                 suppress=suppress.get(),
+                radio_fallback=fallback.get(),
             ))
             dialog.destroy()
 
-        ttk.Button(frame, text="Save", command=save).grid(row=6, column=1, sticky="e")
+        ttk.Button(frame, text="Save", command=save).grid(row=7, column=1, sticky="e")
 
     def save_knob(self, knob: KeyboardKnob) -> None:
         self.store.save_keyboard(knob)
@@ -527,6 +547,27 @@ class App:
         self.status.set(f"Keyboard knob {'enabled' if knob.enabled else 'disabled'}")
         if self.profile:
             self.build_mapping(False)
+
+    # ------------------------------------------------------- MobiFlight knob test
+
+    def open_panel_window(self) -> PanelWindow:
+        from msfs_mapper.gui_panel import PanelWindow
+
+        if self.panel_window is None or self.panel_window.closed:
+            self.panel_window = PanelWindow(self)
+        self.panel_window.window.lift()
+        return self.panel_window
+
+    def panels_changed(self) -> None:
+        """Knobs were tested, renamed or marked not operable: map with what works now."""
+        self.reload_setup()
+        self.status.set("MobiFlight panel saved")
+        if self.profile:
+            self.build_mapping(False)
+
+    def reload_setup(self) -> None:
+        self.setup = self.mapper().setup(self.detected)
+        self.show_devices()
 
     # ------------------------------------------------- custom-firmware Mega pins
 
@@ -585,7 +626,7 @@ class App:
     def ask_mobiflight(self) -> None:
         path = filedialog.askopenfilename(
             parent=self.root, title="MobiFlight Connector project",
-            filetypes=[("MobiFlight project", "*.mcc"), ("All files", "*.*")])
+            filetypes=[("MobiFlight project", "*.mfproj *.mcc"), ("All files", "*.*")])
         if path:
             self.import_mobiflight(Path(path))
 
@@ -600,7 +641,7 @@ class App:
 
         def done(imported: MobiFlightImport) -> None:
             self.show_mobiflight()
-            self.show_devices()
+            self.reload_setup()  # the project may use knobs that were free until now
             self.tabs.select(1)
             handled = imported.handled_functions()
             self.status.set(
@@ -614,7 +655,7 @@ class App:
     def clear_mobiflight(self) -> None:
         self.store.clear_mobiflight()
         self.show_mobiflight()
-        self.show_devices()
+        self.reload_setup()
         self.status.set("MobiFlight import cleared")
         if self.profile:
             self.build_mapping(False)
@@ -690,16 +731,19 @@ class App:
             if info is None:
                 self.status.set("No aircraft loaded in the sim")
                 return
-            self.title.set(info.title)
-            engine = next((n for n, v in ENGINE_TYPES.items() if v == info.engine_type), "Piston")
-            self.engine.set(engine)
-            self.engines.set(info.engine_count)
-            self.retractable.set(info.retractable_gear)
-            self.helicopter.set(info.category.strip().casefold() == "helicopter")
-            self._sim_aircraft = info
-            self.build_mapping(False)
+            self.use_sim_aircraft(info)
 
         self.run_task("Reading aircraft from the sim", work, done)
+
+    def use_sim_aircraft(self, info: AircraftInfo) -> None:
+        self.title.set(info.title)
+        engine = next((n for n, v in ENGINE_TYPES.items() if v == info.engine_type), "Piston")
+        self.engine.set(engine)
+        self.engines.set(info.engine_count)
+        self.retractable.set(info.retractable_gear)
+        self.helicopter.set(info.category.strip().casefold() == "helicopter")
+        self._sim_aircraft = info
+        self.build_mapping(False)
 
     def aircraft_info(self) -> AircraftInfo:
         sim = self._sim_aircraft
@@ -747,6 +791,11 @@ class App:
             return
         functions = self._functions()
         names = {d.key: d.detected.name for d in self.setup.devices}
+        labels = {(d.key, c.id): c.label for d in self.setup.devices if is_board(d) for c in d.controls}
+
+        def control(b: Binding) -> str:
+            text = labels.get((b.device, b.control)) or b.control
+            return f"{text} at {b.position}" if b.position else text
 
         def name(fid: str) -> str:
             return functions[fid].name if fid in functions else fid
@@ -759,7 +808,7 @@ class App:
             return f"{text}, run by MobiFlight" if (b.device, b.control) in exported else text
 
         rows = [
-            (b.function, f"b{i}", (name(b.function), names.get(b.device, b.device), b.control, source(b)))
+            (b.function, f"b{i}", (name(b.function), names.get(b.device, b.device), control(b), source(b)))
             for i, b in enumerate(self.mapping.bindings)
         ] + [
             (b.function, None, (name(b.function), b.module, b.input, "MobiFlight"))
@@ -838,27 +887,26 @@ class App:
     # ------------------------------------------------------- ticking from the sim
 
     def watch_sim(self) -> None:
-        """Compare the current phase with the sim on a worker thread, then schedule the next look.
+        """Look at the sim on a worker thread: map a newly loaded aircraft, tick checklist steps.
 
         Not `run_task`: this runs all the time, so it must not touch the status bar or pop up errors.
         """
-        progress, profile = self.progress, self.profile
-        if not (self.auto_tick.get() and profile and progress.checklists):
-            self.root.after(SIM_POLL_MS, self.watch_sim)
-            return
-        if not progress.automatic:
-            self.sim_info.set("This checklist has no steps the simulator can tick.")
-            self.root.after(SIM_POLL_MS, self.watch_sim)
-            return
-        names = progress.wanted()
-        library = self._library
+        progress, profile, library = self.progress, self.profile, self._library
+        ticking = self.auto_tick.get() and profile is not None
+        names = progress.wanted() if ticking and progress.automatic else []
 
         def work() -> None:
-            values, info, delay = self._read_sim(names, profile.aircraft, library)
-            self._results.put(lambda: done(values, info, delay))
+            loaded, values, info, delay = self._read_sim(names, profile, library)
+            self._results.put(lambda: done(loaded, values, info, delay))
 
-        def done(values: dict[str, float | None], info: str, delay: int) -> None:
+        def done(
+            loaded: AircraftInfo | None, values: dict[str, float | None], info: str, delay: int
+        ) -> None:
+            if loaded and self._sim_loaded(loaded):
+                info = f"Mapping {loaded.title}, just loaded in the simulator."
             if self.auto_tick.get():
+                if profile and not progress.automatic and loaded:
+                    info = "This checklist has no steps the simulator can tick."
                 self.sim_info.set(info)
                 if self.progress is progress and progress.update(values):  # not another aircraft by now
                     self.draw_progress()
@@ -866,29 +914,45 @@ class App:
 
         threading.Thread(target=work, daemon=True).start()
 
+    def _sim_loaded(self, loaded: AircraftInfo) -> bool:
+        """Map an aircraft the moment it is loaded. One the user typed in stays until the sim's changes."""
+        if loaded.title == self._sim_title or self._busy:
+            return False
+        first, self._sim_title = self._sim_title is None, loaded.title
+        if self.profile and (first or self._same_plane(loaded, self.profile.aircraft, self._library)):
+            return False
+        self.use_sim_aircraft(loaded)
+        return True
+
+    @staticmethod
+    def _same_plane(a: AircraftInfo, b: AircraftInfo, library: AircraftLibrary) -> bool:
+        model = library.find(a)
+        return a.title == b.title or (model is not None and model == library.find(b))
+
     def _read_sim(
-        self, names: list[str], expected: AircraftInfo, library: AircraftLibrary
-    ) -> tuple[dict[str, float | None], str, int]:
-        """Values, a message for the user, and the wait until the next look. Runs on the worker thread."""
+        self, names: list[str], profile: AircraftProfile | None, library: AircraftLibrary
+    ) -> tuple[AircraftInfo | None, dict[str, float | None], str, int]:
+        """The loaded aircraft, values, a message for the user, and the wait until the next look.
+        Runs on the worker thread."""
         try:
             if self._sim is None:
                 self._sim = self.sim_factory()
             loaded = self._sim.aircraft()
             if loaded is None:
                 raise ConnectionError("no aircraft loaded")
-            model = library.find(loaded)
-            if loaded.title != expected.title and (model is None or model != library.find(expected)):
-                return {}, f"Not ticking: the simulator has {loaded.title} loaded. Press Read from sim.", SIM_POLL_MS
-            return self._sim.values(names), "Connected to the simulator.", SIM_POLL_MS
+            if profile and not self._same_plane(loaded, profile.aircraft, library):
+                return loaded, {}, (f"Not ticking: the simulator has {loaded.title} loaded. "
+                                    "Press Read from sim."), SIM_POLL_MS
+            return loaded, self._sim.values(names) if names else {}, "Connected to the simulator.", SIM_POLL_MS
         except ImportError:
-            return {}, "Ticking from the simulator needs: pip install msfs-mapper[sim]", SIM_RETRY_MS
+            return None, {}, "Ticking from the simulator needs: pip install msfs-mapper[sim]", SIM_RETRY_MS
         except Exception as exc:  # noqa: BLE001 - whatever broke, the pilot can still tick by hand
-            log.debug("reading the sim for the checklist failed: %s", exc)
+            log.debug("reading the sim failed: %s", exc)
             if self._sim is not None:
                 with contextlib.suppress(Exception):
                     self._sim.close()
                 self._sim = None
-            return {}, "Simulator not connected: tick the steps yourself.", SIM_RETRY_MS
+            return None, {}, "Simulator not connected: tick the steps yourself.", SIM_RETRY_MS
 
     def toggle_lock(self) -> None:
         if not self.mapping:
@@ -909,6 +973,7 @@ class App:
     def set_export(self, enabled: bool) -> None:
         settings = self.store.load_settings().model_copy(update={"export_mobiflight": enabled})
         self.store.save_settings(settings)
+        self.reload_setup()  # without the export, MobiFlight's own knobs can't be used
         if self.profile:
             self.build_mapping(False)
         else:

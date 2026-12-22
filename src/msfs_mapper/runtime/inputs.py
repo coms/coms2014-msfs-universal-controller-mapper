@@ -141,6 +141,13 @@ class PygameInputSource:
         # Events carry instance ids, mappings use enumeration indices.
         self._index = {joy.get_instance_id(): i for i, joy in enumerate(self._joysticks)}
 
+    def held(self, device: int, button: int) -> bool:
+        """Is this button down right now? Selector switches hold one from the start."""
+        if not 0 <= device < len(self._joysticks):
+            return False
+        joystick = self._joysticks[device]
+        return button < joystick.get_numbuttons() and bool(joystick.get_button(button))
+
     def events(self, timeout: float | None = None) -> Iterator[InputEvent]:
         """Yield input events; stops after `timeout` seconds without one (None = forever)."""
         pg = self._pygame

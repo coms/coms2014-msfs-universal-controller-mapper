@@ -34,7 +34,7 @@ def test_airliner_gets_split_throttles_gear_and_speedbrake(setup):
     assert m["speedbrake"][1] == "lever_3"
     assert m["gear"] == ("294B:1901", "gear_lever")
     assert "throttle" not in m
-    controls = [(b.device, b.control) for b in mapping.bindings]
+    controls = [(b.device, b.control, b.position) for b in mapping.bindings]
     assert len(controls) == len(set(controls)), "a control is bound twice"
 
 

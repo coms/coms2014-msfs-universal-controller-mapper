@@ -83,7 +83,8 @@ def cmd_keyboard_knob(args: argparse.Namespace) -> int:
     from msfs_mapper.runtime.keyboard import KEY_PRESETS, KNOB_ROLES, PRESS_ROLES, choice_for
 
     store = Store(args.home)
-    update = {k: v for k, v in {"enabled": args.enabled, "keys": args.keys, "suppress": args.suppress}.items()
+    update = {k: v for k, v in {"enabled": args.enabled, "keys": args.keys, "suppress": args.suppress,
+                                 "radio_fallback": args.radio}.items()
               if v is not None}
     if args.drives:
         update["knob_role"] = KNOB_ROLES[args.drives][1]
@@ -134,7 +135,8 @@ def print_mapping(setup: ControllerSetup, profile: AircraftProfile, mapping: Map
     print(f"\n{profile.aircraft.title}  [{profile.template}, mapped by {mapping.source}]")
     for b in mapping.bindings:
         lock = " (locked)" if b.locked else ""
-        print(f"  {functions[b.function].name:<32} <- {names.get(b.device, b.device)} / {b.control}{lock}")
+        at = f" at {b.position}" if b.position else ""
+        print(f"  {functions[b.function].name:<32} <- {names.get(b.device, b.device)} / {b.control}{at}{lock}")
     if mapping.unassigned_functions:
         print("  no free control for: " + ", ".join(mapping.unassigned_functions))
     for b in mapping.external:
@@ -239,24 +241,23 @@ def cmd_run(args: argparse.Namespace) -> int:
     from msfs_mapper.runtime.bridge import LogExecutor, Router, SimConnectExecutor
     from msfs_mapper.devices.mobiflight import mega_definition
     from msfs_mapper.runtime.inputs import MobiFlightSerialInputSource, PygameInputSource
+    from msfs_mapper.runtime.keyboard import KEYBOARD_INDEX, KeyboardKnobHook
 
     mapper = _mapper(args)
     sim = SimConnect()
     source = PygameInputSource()
-    setup = mapper.setup(_detect())
+    detected = _detect()
     mobiflight_source = None
+    extra = []
     if args.mobiflight_port:
-        index = max((device.detected.index for device in setup.devices), default=-1) + 1
-        detected = DetectedDevice(
-            index=index,
-            name=f"MobiFlight Mega ({args.mobiflight_buttons}B/{args.mobiflight_encoders}E)",
-            num_buttons=args.mobiflight_buttons + args.mobiflight_encoders * 2,
-        )
-        setup.devices.append(
-            SetupDevice(detected=detected, definition=mega_definition(
-                args.mobiflight_buttons, args.mobiflight_encoders
-            ))
-        )
+        index = max((device.index for device in detected), default=-1) + 1
+        name = f"MobiFlight Mega ({args.mobiflight_buttons}B/{args.mobiflight_encoders}E)"
+        panel = next((p for p in mapper.store.load_panels() if p.board.firmware == "msfs-mapper"), None)
+        extra.append(SetupDevice(
+            detected=DetectedDevice(index=index, name=name,
+                                    num_buttons=args.mobiflight_buttons + args.mobiflight_encoders * 2),
+            definition=mega_definition(args.mobiflight_buttons, args.mobiflight_encoders, panel),
+        ))
         mobiflight_source = MobiFlightSerialInputSource(
             args.mobiflight_port,
             index,
@@ -267,15 +268,16 @@ def cmd_run(args: argparse.Namespace) -> int:
             f"Connected MobiFlight Mega on {args.mobiflight_port} "
             f"({args.mobiflight_buttons} buttons, {args.mobiflight_encoders} encoders)"
         )
+    setup = mapper.setup(detected, extra)
     router = None
     knob = None
-    if mapper.store.load_keyboard().enabled:
-        from msfs_mapper.runtime.keyboard import KEYBOARD_INDEX, KeyboardKnobHook
-
+    keyboard = next((d for d in setup.devices if d.detected.index == KEYBOARD_INDEX), None)
+    if keyboard:
         # Swallow knob keys only while the current aircraft's mapping uses them.
         knob = KeyboardKnobHook(
             mapper.store.load_keyboard(),
             capture=lambda button: router is not None and router.handles(KEYBOARD_INDEX, button),
+            radio=any(c.positions for c in keyboard.controls),
         )
         knob.start()
     executor = LogExecutor() if args.dry_run else SimConnectExecutor(sim)
@@ -297,7 +299,8 @@ def cmd_run(args: argparse.Namespace) -> int:
                 print_mapping(setup, profile, mapping)
                 print_export(mapper)
                 routed = mapper.routed_mapping(setup, profile, mapping)
-                router = Router(setup, routed, functions_for(profile), executor)
+                router = Router(setup, routed, functions_for(profile), executor,
+                                held=source.held, announce=print)
             except queue.Empty:
                 pass
             # Short timeout so keyboard knob and Mega events are forwarded without noticeable lag.
@@ -331,7 +334,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("photo", type=Path)
     p.set_defaults(fn=cmd_scan_setup)
 
-    p = sub.add_parser("import-mobiflight", help="respect inputs from a MobiFlight .mcc project")
+    p = sub.add_parser("import-mobiflight", help="respect inputs from a MobiFlight .mfproj or .mcc project")
     p.add_argument("project", type=Path)
     share = p.add_mutually_exclusive_group()
     share.add_argument("--share-buttons", dest="share", action="store_const", const=True,
@@ -363,7 +366,11 @@ def main(argv: list[str] | None = None) -> int:
                           help="stop Windows changing the volume while the knob is mapped (default)")
     suppress.add_argument("--no-suppress", dest="suppress", action="store_const", const=False,
                           help="let Windows still change the volume")
-    p.set_defaults(fn=cmd_keyboard_knob, enabled=None, suppress=None)
+    radio = p.add_mutually_exclusive_group()
+    radio.add_argument("--radio-fallback", dest="radio", action="store_const", const=True,
+                       help="tune the radio with these keys when no MobiFlight or Bravo knob can (default)")
+    radio.add_argument("--no-radio-fallback", dest="radio", action="store_const", const=False)
+    p.set_defaults(fn=cmd_keyboard_knob, enabled=None, suppress=None, radio=None)
 
     p = sub.add_parser("learn", help="confirm a device's button/axis indices interactively")
     p.add_argument("index", type=int, help="device index from `devices`")

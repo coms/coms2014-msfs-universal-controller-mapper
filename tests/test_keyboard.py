@@ -53,11 +53,10 @@ def test_chosen_role_beats_other_encoders(tmp_path):
     assert m["ap_altitude_select"] == ("294B:1901", "ap_knob")  # Bravo knob moves on to altitude
 
 
-def test_automatic_role_takes_a_leftover_encoder_function(tmp_path):
+def test_automatic_role_leaves_what_the_bravo_selector_covers(tmp_path):
     *_, m = mapped(tmp_path, KeyboardKnob(enabled=True))
-    assert m["heading_bug"] == ("294B:1901", "ap_knob")
-    assert m["ap_altitude_select"] == ("Keyboard knob", "knob")
-    assert ("Keyboard knob", "knob_press") not in m.values()
+    assert m["heading_bug"] == m["ap_altitude_select"] == ("294B:1901", "ap_knob")
+    assert all(device != "Keyboard knob" for device, _ in m.values())
 
 
 def test_knob_alone_can_drive_trim(tmp_path):

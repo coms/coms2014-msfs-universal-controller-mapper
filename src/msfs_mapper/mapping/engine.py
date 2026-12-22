@@ -6,9 +6,11 @@ validator for whatever the AI proposes (see `is_compatible`).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from msfs_mapper.data import function_catalog
+from msfs_mapper.mapping.knobs import OPTIONAL_FUNCTIONS, RADIO_FUNCTIONS, RADIOS, KnobPlan, knob_inventory
 from msfs_mapper.models import (
     AircraftProfile,
     Binding,
@@ -73,7 +75,8 @@ def slots(setup: ControllerSetup) -> list[Slot]:
 
 
 def control_buttons(control: PhysicalControl) -> set[int]:
-    buttons = {control.button, control.on_button, control.off_button, control.inc_button, control.dec_button}
+    buttons = {control.button, control.on_button, control.off_button, control.inc_button, control.dec_button,
+               control.cycle_button, *(p.button for p in control.positions)}
     return buttons - {None}
 
 
@@ -89,12 +92,26 @@ def free_slots(setup: ControllerSetup, external: MobiFlightImport | None) -> lis
     ]
 
 
+def by_checklist(profile: AircraftProfile, functions: dict[str, SimFunction]) -> list[str]:
+    """Priority order in which knob functions the checklist uses come before those it doesn't.
+
+    Everything else keeps its place: lever functions must stay in cockpit order.
+    """
+    used = {item.function for checklist in profile.checklists for item in checklist.items}
+    knobs = [f for f in profile.functions
+             if f in functions and functions[f].preferred_kinds[:1] == [ControlKind.ENCODER]]
+    ordered = iter(sorted(knobs, key=lambda f: f not in used))
+    return [next(ordered) if f in knobs else f for f in profile.functions]
+
+
 def heuristic_map(
     setup: ControllerSetup,
     profile: AircraftProfile,
     previous: MappingProfile | None = None,
     external: MobiFlightImport | None = None,
+    keep: bool = False,
 ) -> MappingProfile:
+    """`keep` holds on to all of `previous` that new knobs don't displace, not just locked bindings."""
     functions = functions_for(profile)
     available = free_slots(setup, external)
     bindings: list[Binding] = []
@@ -103,17 +120,42 @@ def heuristic_map(
     done: set[str] = external.exclusive_functions() if external else set()
     shared = external.shared_functions() if external else set()
 
-    # User-pinned bindings survive re-mapping as long as the hardware is still there.
-    for binding in previous.bindings if previous else []:
-        slot = _find(available, binding.device, binding.control)
-        if binding.locked and slot and binding.function in functions:
+    def reuse(wanted: Callable[[Binding], bool]) -> None:
+        for binding in previous.bindings if previous else []:
+            slot = _find(available, binding.device, binding.control)
+            if not (wanted(binding) and slot and binding.function in functions) or binding.function in done:
+                continue
+            if binding.position is None:
+                available.remove(slot)
+            elif binding.position not in {p.label for p in slot.control.positions}:
+                continue
             bindings.append(binding)
-            available.remove(slot)
             done.add(binding.function)
 
+    # User-pinned bindings survive re-mapping as long as the hardware is still there.
+    reuse(lambda b: b.locked)
+
+    order = by_checklist(profile, functions)
+    free = [(s.device, s.control) for s in available]
+    plan = KnobPlan(
+        functions, [f for f in order if f not in done], free, bindings, shared, score)
+    plan.tune(RADIOS[:1])
+    plan.use_mobiflight_knobs()
+    plan.fill_positions()
+    plan.release_selectors()
+
+    def sync() -> None:
+        left = {(d.key, c.id) for d, c in free}
+        available[:] = [s for s in available if (s.device.key, s.control.id) in left]
+        done.update(b.function for b in bindings)
+
+    sync()
+    if keep:
+        reuse(lambda b: b.position is None and b.function not in RADIO_FUNCTIONS)
+
     unassigned = []
-    for function_id in profile.functions:
-        if function_id in done or function_id not in functions:
+    for function_id in order:
+        if function_id in done or function_id not in functions or function_id in RADIO_FUNCTIONS:
             continue
         function = functions[function_id]
         pool = [s for s in available if s.control.kind in MOMENTARY] if function_id in shared else available
@@ -133,6 +175,18 @@ def heuristic_map(
             )
         )
 
+    # Knobs the aircraft itself had no use for tune the other radios.
+    left = {(s.device.key, s.control.id) for s in available}
+    positions = {(b.device, b.control) for b in bindings if b.position}
+    free[:] = [(d, c) for d in setup.devices for c in d.controls if (d.key, c.id) in left | positions]
+    plan.tune(RADIOS[1:])
+    done.update(b.function for b in bindings)
+    unassigned += [f for f in order if f in RADIO_FUNCTIONS and f in functions
+                   and f not in done | shared | OPTIONAL_FUNCTIONS]
+    rank = {fid: i for i, fid in enumerate(profile.functions)}
+    bindings.sort(key=lambda b: (not b.locked, rank.get(b.function, len(rank))))
+    unassigned.sort(key=lambda f: rank[f])
+
     return MappingProfile(
         aircraft_key=profile.aircraft.key,
         setup_fingerprint=setup.fingerprint(),
@@ -140,7 +194,8 @@ def heuristic_map(
         unassigned_functions=unassigned,
         external=[b for b in external.bindings if b.function] if external else [],
         external_shared=external.allow_shared if external else False,
-        source="heuristic",
+        source=previous.source if keep and previous else "heuristic",
+        knobs=knob_inventory(setup),
     )
 
 
@@ -150,7 +205,8 @@ def control_names(setup: ControllerSetup, mapping: MappingProfile) -> dict[str, 
     labels = {(s.device.key, s.control.id): f"{s.device.detected.name} / {s.control.label or s.control.id}"
               for s in slots(setup)}
     for b in mapping.bindings:
-        names[b.function] = labels.get((b.device, b.control), f"{b.device} / {b.control}")
+        name = labels.get((b.device, b.control), f"{b.device} / {b.control}")
+        names[b.function] = f"{name}, set to {b.position}" if b.position else name
     return names
 
 

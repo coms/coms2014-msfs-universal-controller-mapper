@@ -7,7 +7,7 @@ import json
 import os
 from pathlib import Path
 
-from msfs_mapper.models import AircraftProfile, KeyboardKnob, MappingProfile, MobiFlightImport, Settings
+from msfs_mapper.models import AircraftProfile, KeyboardKnob, MappingProfile, MobiFlightImport, Panel, Settings
 
 
 def default_home() -> Path:
@@ -75,6 +75,32 @@ class Store:
 
     def clear_mobiflight(self) -> None:
         (self.home / "mobiflight.json").unlink(missing_ok=True)
+
+    def panel_dir(self, panel: Panel) -> Path:
+        """One folder per MobiFlight board: panel.json and its picture."""
+        return self.home / "panels" / panel.id
+
+    def load_panels(self) -> list[Panel]:
+        return [Panel.model_validate_json(path.read_text("utf-8"))
+                for path in sorted((self.home / "panels").glob("*/panel.json"))]
+
+    def save_panel(self, panel: Panel) -> Path:
+        return _write(self.panel_dir(panel) / "panel.json", panel.model_dump_json(indent=2))
+
+    def panel_photo(self, panel: Panel) -> Path | None:
+        path = self.panel_dir(panel) / panel.photo
+        return path if panel.photo and path.is_file() else None
+
+    def save_panel_photo(self, panel: Panel, photo: Path) -> Path:
+        """Keep an upright, reasonably sized copy of the picture with the panel."""
+        from msfs_mapper.ai import load_photo
+
+        target = self.panel_dir(panel) / "photo.jpg"
+        image = load_photo(photo)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        image.save(target, format="JPEG", quality=90)
+        panel.photo = target.name
+        return target
 
     def load_mapping(self, aircraft_key: str, fingerprint: str) -> MappingProfile | None:
         path = self._mapping_path(aircraft_key, fingerprint)

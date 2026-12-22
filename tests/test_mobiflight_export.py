@@ -63,8 +63,8 @@ def test_exports_known_joysticks_and_keeps_the_users_project(tmp_path, setup):
     assert configs["Button 32"] == (serial, "Button", {"onPress": "(>K:GEAR_DOWN)"})
     assert configs["Button 31"] == (serial, "Button", {"onPress": "(>K:GEAR_UP)"})
     # Encoder = two buttons; levers = axes scaled to the SimConnect range.
-    assert configs["Button 16"][2] == {"onPress": "(>K:FLAPS_INCR)"}
-    assert configs["Button 15"][2] == {"onPress": "(>K:FLAPS_DECR)"}
+    assert configs["Button 15"][2] == {"onPress": "(>K:FLAPS_INCR)"}  # MobiFlight: "Flaps - Down"
+    assert configs["Button 16"][2] == {"onPress": "(>K:FLAPS_DECR)"}
     assert configs["Axis X"] == (serial, "AnalogInput", {"onChange": "@ 32768 - 2 / (>K:AXIS_THROTTLE1_SET)"})
     assert "Button 8" not in configs  # reserved: MobiFlight already uses it for the parking brake
 
@@ -129,7 +129,7 @@ def test_pipeline_exports_by_default_and_run_skips_exported(tmp_path):
     path = tmp_path / "mobiflight" / "cockpit - Airbus A320neo.mcc"
     assert mapper.last_export.path == path and path.exists()
     routed = mapper.routed_mapping(setup, profile, mapping)
-    assert all(b.device != "294B:1901" for b in routed.bindings)
+    assert all(b.position for b in routed.bindings if b.device == "294B:1901")  # only the selector knob
     assert any(b.device == "294B:1900" for b in routed.bindings)
 
     mapper.store.save_settings(mapper.store.load_settings().model_copy(update={"export_mobiflight": False}))
