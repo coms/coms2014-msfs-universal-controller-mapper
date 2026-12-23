@@ -152,22 +152,6 @@ def test_mobiflight_serial_source_rejects_mismatched_firmware_counts():
         list(source.events(timeout=0.1))
 
 
-def test_pressing_a_mega_encoder_is_that_knobs_push():
-    class FakeSerial:
-        chunks = iter([b"READY,2,1,2,1\nP,0,1\nP,0,0\nP,1,1\n", b""])
-
-        def read(self, _size):
-            return next(self.chunks)
-
-    source = MobiFlightSerialInputSource(
-        "COM5", device=3, button_count=1, encoder_count=2, serial_connection=FakeSerial(), pushes=(True, False))
-    # After button 0 and both encoders' inc/dec (1-4); encoder 2 has no push.
-    assert list(source.events(timeout=0.1)) == [ButtonChanged(3, 5, True), ButtonChanged(3, 5, False)]
-    controls = {c.id: c for c in mega_definition(1, 2, pushes=(True, False)).controls}
-    assert controls["encoder_1:push"].button == 5 and "encoder_2:push" not in controls
-    assert [c.id for c in controls.values() if c.kind == "button"] == ["button_1", "encoder_1:push"]
-
-
 def test_calculator_code_axis_gets_value_and_runs_through_mobiflight_wasm():
     import ctypes
 

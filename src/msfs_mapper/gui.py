@@ -27,7 +27,7 @@ import anthropic
 from msfs_mapper.ai import AIError, Claude
 from msfs_mapper.aircraft.library import AircraftLibrary
 from msfs_mapper.data import function_catalog
-from msfs_mapper.devices.mobiflight import is_board, is_knob_push
+from msfs_mapper.devices.mobiflight import is_board
 from msfs_mapper.firmware_config import load_mobiflight_config, save_mobiflight_config
 from msfs_mapper.mapping.engine import control_names, functions_for
 from msfs_mapper.mobiflight import MobiFlightError
@@ -375,12 +375,9 @@ class App:
                 continue
             if is_board(d):
                 knobs = sum(c.kind == "encoder" for c in d.controls)
-                pushes = sum(map(is_knob_push, d.controls))  # part of their knob, not buttons
-                buttons = len(d.controls) - knobs - pushes
-                summary = f"{knobs} free knobs" + (f" ({pushes} with push)" if pushes else "")
                 self.devices.insert("", "end", iid=str(i), values=(
                     d.detected.name, "MobiFlight", d.detected.guid.split("/ ")[-1], "Tested panel", d.position,
-                    summary + (f", {buttons} buttons" if buttons else "")))
+                    f"{knobs} free knobs, {len(d.controls) - knobs} buttons"))
                 continue
             catalog = f"{d.definition.manufacturer} {d.definition.name}".strip() if d.definition else "unknown"
             verified = sum(c.verified for c in d.controls)
@@ -598,19 +595,17 @@ class App:
         dialog.transient(self.root)
         frame = ttk.Frame(dialog, padding=12)
         frame.pack(fill="both", expand=True)
-        ttk.Label(frame, text="Separate button pins (comma-separated, may be empty)").grid(row=0, column=0, sticky="w", pady=(0, 4))
+        ttk.Label(frame, text="Button digital pins (comma-separated)").grid(row=0, column=0, sticky="w", pady=(0, 4))
         button_pins = tk.StringVar(value=", ".join(str(pin) for pin in config["button_pins"]))
         ttk.Entry(frame, textvariable=button_pins, width=52).grid(row=1, column=0, sticky="ew", pady=(0, 10))
         ttk.Label(
-            frame, text="Encoders: A, B and, if you can press the knob, its push pin (separate encoders with ;)",
+            frame, text="Encoder interrupt pin pairs (one A,B pair per encoder; separate pairs with semicolons)",
         ).grid(row=2, column=0, sticky="w", pady=(0, 4))
-        encoder_pins = tk.StringVar(value="; ".join(", ".join(map(str, pins)) for pins in config["encoder_pins"]))
+        encoder_pins = tk.StringVar(value="; ".join(f"{a}, {b}" for a, b in config["encoder_pins"]))
         ttk.Entry(frame, textvariable=encoder_pins, width=52).grid(row=3, column=0, sticky="ew", pady=(0, 6))
         ttk.Label(
             frame, wraplength=440,
-            text="Example: buttons 24, 25, 26; encoders 2, 3, 22; 18, 19, 23. A and B must support interrupts "
-                 "(2, 3, 18, 19, 20, 21). A knob's push is part of the knob: don't list it with the buttons. "
-                 "Upload the firmware again after a change.",
+            text="Example: buttons 22,23,24; encoders 2,3; 18,19. Encoder pins must support interrupts.",
         ).grid(row=4, column=0, sticky="w", pady=(0, 10))
 
         def save() -> None:
@@ -628,7 +623,7 @@ class App:
         ttk.Button(buttons, text="Save configuration", command=save).pack(side="right", padx=(0, 8))
 
     def save_mega_pins(self, button_text: str, encoder_text: str) -> Path:
-        """Parse '24, 25' and '2, 3, 22; 18, 19' and save them; raises ValueError when invalid."""
+        """Parse '22, 23' and '2, 3; 18, 19' and save them; raises ValueError when invalid."""
         buttons = [int(pin) for pin in button_text.split(",") if pin.strip()]
         encoders = [
             [int(pin) for pin in pair.split(",")]

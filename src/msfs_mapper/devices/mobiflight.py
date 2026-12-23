@@ -14,7 +14,6 @@ from msfs_mapper.models import (
     PhysicalControl,
     SetupDevice,
 )
-from msfs_mapper.runtime.inputs import push_button
 
 PANEL_INDEX = -10  # virtual device indices from here down are MobiFlight boards; SDL starts at 0
 # A knob whose purpose nobody wrote down can do any knob job.
@@ -68,20 +67,10 @@ def panel_controls(panel: Panel, taken: set[str] = frozenset()) -> list[Physical
     return controls
 
 
-def is_knob_push(control: PhysicalControl) -> bool:
-    """Pressing a knob: part of the knob, not a button of its own."""
-    return control.id.endswith(":push")
-
-
-def knob_push(knob_id: str, label: str, **fields) -> PhysicalControl:
-    # Which knob it belongs to is in the id: a radio knob's push swaps frequencies.
-    return PhysicalControl(id=f"{knob_id}:push", kind=ControlKind.BUTTON, label=f"{label} push",
-                           roles=["autopilot", "radio.swap"], **fields)
-
-
 def _push(c: PanelControl, label: str) -> PhysicalControl:
-    if c.kind == "knob":
-        return knob_push(c.encoder, label, mobiflight_input=c.push, verified=True)
+    if c.kind == "knob":  # which knob it belongs to is in the id: a radio knob's push swaps frequencies
+        return PhysicalControl(id=f"{c.encoder}:push", kind=ControlKind.BUTTON, label=f"{label} push",
+                               mobiflight_input=c.push, roles=["autopilot", "radio.swap"], verified=True)
     roles = label_roles(f"{c.label} {c.push}", turns=False)
     return PhysicalControl(id=c.push, kind=ControlKind.BUTTON, label=label, mobiflight_input=c.push,
                            roles=roles or [], verified=True)
@@ -117,13 +106,8 @@ def is_board(device: SetupDevice) -> bool:
     return device.detected.index <= PANEL_INDEX
 
 
-def mega_definition(
-    buttons: int = 8, encoders: int = 2, panel: Panel | None = None, pushes: tuple[bool, ...] = (),
-) -> DeviceDefinition:
-    """`panel` is the tested picture of this Mega, if there is one: it adds labels and drops dead knobs.
-
-    `pushes` says which encoders can be pressed; pressing one is part of that knob.
-    """
+def mega_definition(buttons: int = 8, encoders: int = 2, panel: Panel | None = None) -> DeviceDefinition:
+    """`panel` is the tested picture of this Mega, if there is one: it adds labels and drops dead knobs."""
     if not 0 <= buttons <= 32 or not 0 <= encoders <= 3:
         raise ValueError("MobiFlight Mega supports 0-32 buttons and 0-3 encoders")
 
@@ -147,10 +131,6 @@ def mega_definition(
         )
         for index in range(encoders)
     )
-    controls.extend(
-        knob_push(f"encoder_{index + 1}", f"Encoder {index + 1}", button=push_button(buttons, encoders, index))
-        for index, pushed in enumerate(pushes[:encoders]) if pushed
-    )
     if panel is not None:
         controls = _with_panel(controls, panel)
     return DeviceDefinition(
@@ -168,7 +148,7 @@ def _with_panel(controls: list[PhysicalControl], panel: Panel) -> list[PhysicalC
     known = {c.mobiflight_input: c for c in panel_controls(panel)}
     result = []
     for control in controls:
-        name = control.label  # "Encoder 1", "Encoder 1 push", "Button 3": the board reader's names
+        name = control.label  # "Encoder 1", "Button 3": the names the board reader uses
         if name in dead:
             continue
         if tested := known.get(name):

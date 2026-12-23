@@ -9,7 +9,6 @@ struct ButtonState {
 };
 
 ButtonState buttons[BUTTON_COUNT];
-ButtonState pushes[ENCODER_COUNT];  // a knob's own push button, if it has one
 volatile int8_t encoderSteps[ENCODER_COUNT] = {};
 volatile int8_t encoderDetents[ENCODER_COUNT] = {};
 volatile uint8_t encoderPrevious[ENCODER_COUNT] = {};
@@ -46,14 +45,7 @@ void setup() {
     buttons[i] = {digitalRead(buttonPins[i]) == LOW,
                   digitalRead(buttonPins[i]) == LOW, millis()};
   }
-  uint8_t pushMask = 0;
   for (uint8_t i = 0; i < ENCODER_COUNT; ++i) {
-    if (encoderPushPins[i] != NO_PIN) {
-      pinMode(encoderPushPins[i], INPUT_PULLUP);
-      bool down = digitalRead(encoderPushPins[i]) == LOW;
-      pushes[i] = {down, down, millis()};
-      pushMask |= 1 << i;
-    }
     pinMode(encoderPins[i][0], INPUT_PULLUP);
     pinMode(encoderPins[i][1], INPUT_PULLUP);
     encoderPrevious[i] = (digitalRead(encoderPins[i][0]) << 1) |
@@ -71,46 +63,29 @@ void setup() {
     attachInterrupt(digitalPinToInterrupt(encoderPins[2][0]), encoder2Changed, CHANGE);
     attachInterrupt(digitalPinToInterrupt(encoderPins[2][1]), encoder2Changed, CHANGE);
   }
-  // Protocol 2: buttons, encoders, and a bit per encoder that can be pressed.
-  Serial.print("READY,2,");
+  Serial.print("READY,1,");
   Serial.print(BUTTON_COUNT);
   Serial.print(",");
-  Serial.print(ENCODER_COUNT);
-  Serial.print(",");
-  Serial.println(pushMask);
-}
-
-// Debounce one pin; true when its settled state changed.
-bool debounced(uint8_t pin, ButtonState &state, unsigned long now) {
-  bool reading = digitalRead(pin) == LOW;
-  if (reading != state.reading) {
-    state.reading = reading;
-    state.changedAt = now;
-  }
-  if (reading != state.stable && now - state.changedAt >= DEBOUNCE_MS) {
-    state.stable = reading;
-    return true;
-  }
-  return false;
+  Serial.println(ENCODER_COUNT);
 }
 
 void loop() {
   unsigned long now = millis();
   for (uint8_t i = 0; i < BUTTON_COUNT; ++i) {
-    if (debounced(buttonPins[i], buttons[i], now)) {
+    bool reading = digitalRead(buttonPins[i]) == LOW;
+    if (reading != buttons[i].reading) {
+      buttons[i].reading = reading;
+      buttons[i].changedAt = now;
+    }
+    if (reading != buttons[i].stable && now - buttons[i].changedAt >= DEBOUNCE_MS) {
+      buttons[i].stable = reading;
       Serial.print("B,");
       Serial.print(i);
       Serial.print(",");
-      Serial.println(buttons[i].stable ? 1 : 0);
+      Serial.println(reading ? 1 : 0);
     }
   }
   for (uint8_t i = 0; i < ENCODER_COUNT; ++i) {
-    if (encoderPushPins[i] != NO_PIN && debounced(encoderPushPins[i], pushes[i], now)) {
-      Serial.print("P,");
-      Serial.print(i);
-      Serial.print(",");
-      Serial.println(pushes[i].stable ? 1 : 0);
-    }
     noInterrupts();
     int8_t pending = encoderDetents[i];
     encoderDetents[i] = 0;

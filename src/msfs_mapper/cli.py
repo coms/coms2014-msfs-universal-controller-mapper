@@ -240,7 +240,6 @@ def cmd_run(args: argparse.Namespace) -> int:
     from msfs_mapper.aircraft.detect import SimConnectAircraftSource, watch_aircraft
     from msfs_mapper.runtime.bridge import LogExecutor, Router, SimConnectExecutor
     from msfs_mapper.devices.mobiflight import mega_definition
-    from msfs_mapper.firmware_config import encoder_pushes, load_mobiflight_config
     from msfs_mapper.runtime.inputs import MobiFlightSerialInputSource, PygameInputSource
     from msfs_mapper.runtime.keyboard import KEYBOARD_INDEX, KeyboardKnobHook
 
@@ -251,23 +250,23 @@ def cmd_run(args: argparse.Namespace) -> int:
     mobiflight_source = None
     extra = []
     if args.mobiflight_port:
-        # The wiring saved with Configure Mega pins, unless the counts are given here.
-        wiring = load_mobiflight_config(mapper.store.home / "mobiflight_mega.json")
-        buttons = len(wiring["button_pins"]) if args.mobiflight_buttons is None else args.mobiflight_buttons
-        encoders = len(wiring["encoder_pins"]) if args.mobiflight_encoders is None else args.mobiflight_encoders
-        pushes = tuple(encoder_pushes(wiring)[:encoders])
         index = max((device.index for device in detected), default=-1) + 1
-        name = f"MobiFlight Mega ({buttons}B/{encoders}E{'+push' if any(pushes) else ''})"
+        name = f"MobiFlight Mega ({args.mobiflight_buttons}B/{args.mobiflight_encoders}E)"
         panel = next((p for p in mapper.store.load_panels() if p.board.firmware == "msfs-mapper"), None)
         extra.append(SetupDevice(
-            detected=DetectedDevice(index=index, name=name, num_buttons=buttons + encoders * 2 + len(pushes)),
-            definition=mega_definition(buttons, encoders, panel, pushes),
+            detected=DetectedDevice(index=index, name=name,
+                                    num_buttons=args.mobiflight_buttons + args.mobiflight_encoders * 2),
+            definition=mega_definition(args.mobiflight_buttons, args.mobiflight_encoders, panel),
         ))
         mobiflight_source = MobiFlightSerialInputSource(
-            args.mobiflight_port, index, buttons, encoders, pushes=pushes)
+            args.mobiflight_port,
+            index,
+            args.mobiflight_buttons,
+            args.mobiflight_encoders,
+        )
         print(
-            f"Connected MobiFlight Mega on {args.mobiflight_port} ({buttons} buttons, {encoders} encoders, "
-            f"{sum(pushes)} of them press as a button too)"
+            f"Connected MobiFlight Mega on {args.mobiflight_port} "
+            f"({args.mobiflight_buttons} buttons, {args.mobiflight_encoders} encoders)"
         )
     setup = mapper.setup(detected, extra)
     router = None
@@ -396,10 +395,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("run", help="auto-map each aircraft as it loads and drive the sim")
     p.add_argument("--dry-run", action="store_true", help="log actions instead of sending them")
     p.add_argument("--mobiflight-port", help="COM port for the companion Mega serial firmware")
-    p.add_argument("--mobiflight-buttons", type=int,
-                   help="number of Mega buttons (default: from the saved Mega pins)")
-    p.add_argument("--mobiflight-encoders", type=int,
-                   help="number of Mega encoders (default: from the saved Mega pins, with their pushes)")
+    p.add_argument("--mobiflight-buttons", type=int, default=8, help="number of configured Mega buttons")
+    p.add_argument("--mobiflight-encoders", type=int, default=2, help="number of configured Mega encoders")
     p.set_defaults(fn=cmd_run)
 
     args = parser.parse_args(argv)
