@@ -105,9 +105,10 @@ def parse_config(config: str) -> list[BoardInput]:
     return inputs
 
 
-def _mega_board(buttons: int, encoders: int) -> Board:
+def _mega_board(buttons: int, encoders: int, push_mask: int = 0) -> Board:
     return Board(name="MobiFlight Mega (mapper firmware)", firmware="msfs-mapper", inputs=[
         *(BoardInput(name=f"Encoder {i + 1}", kind="encoder") for i in range(encoders)),
+        *(BoardInput(name=f"Encoder {i + 1} push", kind="button") for i in range(encoders) if push_mask >> i & 1),
         *(BoardInput(name=f"Button {i + 1}", kind="button") for i in range(buttons)),
     ])
 
@@ -139,8 +140,8 @@ class BoardReader:
                 next_ask = self._clock() + ASK_EVERY
             for command in self._commands():
                 fields = split_fields(command)
-                if fields[0] == "READY" and len(fields) == 4 and all(f.isdigit() for f in fields[1:]):
-                    return _mega_board(int(fields[2]), int(fields[3]))
+                if fields[0] == "READY" and len(fields) in (4, 5) and all(f.isdigit() for f in fields[1:]):
+                    return _mega_board(*map(int, fields[2:]))
                 if fields[0] != str(INFO):
                     continue
                 if len(fields) >= 4:  # type, name, serial, version...
@@ -185,6 +186,8 @@ def parse_event(fields: list[str]) -> BoardEvent | None:
                 return Turned(f"Encoder {int(index) + 1}", int(step) > 0)
             case ["B", index, state]:
                 return Pushed(f"Button {int(index) + 1}", state == "1")
+            case ["P", index, state]:
+                return Pushed(f"Encoder {int(index) + 1} push", state == "1")
             case [command, name, value] if command == str(ENCODER_CHANGE):
                 return Turned(name, int(value) >= 2)  # left, left fast, right, right fast
             case [command, name, value] if command == str(BUTTON_CHANGE):

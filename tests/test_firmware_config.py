@@ -32,10 +32,26 @@ def test_default_config_and_generated_header(tmp_path):
     assert "ENCODER_COUNT = 1" in header
 
 
+def test_an_encoder_can_carry_its_own_push_pin(tmp_path):
+    from msfs_mapper.firmware_config import encoder_pushes
+
+    config = save_mobiflight_config(
+        tmp_path / "m.json", {"button_pins": [], "encoder_pins": [[2, 3, 22], [18, 19]]})
+    loaded = load_mobiflight_config(config)
+    assert encoder_pushes(loaded) == [True, False]
+    header = write_arduino_header(tmp_path / "h.h", loaded).read_text("ascii")
+    assert "encoderPins[][2] = {{2, 3}, {18, 19}}" in header
+    assert "encoderPushPins[] = {22, 255}" in header
+    assert "BUTTON_COUNT = 0" in header
+
+
 @pytest.mark.parametrize(
     "config",
     [
         {"button_pins": [], "encoder_pins": []},
+        {"button_pins": [22], "encoder_pins": [[2, 3, 22]]},
+        {"button_pins": [], "encoder_pins": [[2, 3, 60]]},
+        {"button_pins": [], "encoder_pins": [[2, 3, 22, 23]]},
         {"button_pins": [2, 2], "encoder_pins": []},
         {"button_pins": [22], "encoder_pins": [[4, 5]]},
         {"button_pins": [2], "encoder_pins": [[2, 3]]},

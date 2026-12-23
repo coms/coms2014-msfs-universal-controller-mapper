@@ -87,7 +87,7 @@ def test_knobs_on_a_picture_are_tested_saved_and_mapped(panel):
     assert ("COM 1 MHz", "Radio box", "COM MHz", "auto, run by MobiFlight") in mapping
     assert ("COM 1 kHz", "Radio box", "COM kHz", "auto, run by MobiFlight") in mapping
     assert ("COM 1 swap frequencies", "Radio box", "COM MHz push", "auto, run by MobiFlight") in mapping
-    assert any(r[0] == "Radio box" and r[5] == "2 free knobs, 1 buttons" for r in rows(app.devices))
+    assert any(r[0] == "Radio box" and r[5] == "2 free knobs (1 with push)" for r in rows(app.devices))
 
 
 def test_saved_panel_comes_back_with_its_picture_and_marks(panel):

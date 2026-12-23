@@ -56,6 +56,15 @@ def test_our_own_mega_firmware_is_understood_too():
     assert drain(r) == [Turned("Encoder 2", False), Pushed("Button 4", True)]
 
 
+def test_our_mega_firmware_reports_a_knob_push_as_part_of_the_knob():
+    port = FakeBoard(boot_reads=10**6)
+    port.say("READY,2,0,2,2")
+    r = reader(port)
+    assert [i.name for i in r.connect().inputs] == ["Encoder 1", "Encoder 2", "Encoder 2 push"]
+    port.say("P,1,1")
+    assert drain(r) == [Pushed("Encoder 2 push", True)]
+
+
 def test_silent_port_and_odd_messages():
     with pytest.raises(BoardError, match="COM7"):
         reader(FakeBoard(boot_reads=10**6)).connect()

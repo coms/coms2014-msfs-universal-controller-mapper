@@ -97,6 +97,13 @@ def test_custom_mega_tunes_with_its_two_encoders(tmp_path):
     assert m["com1_swap"][0] == "Mega"
 
 
+def test_custom_mega_swaps_with_the_push_of_its_khz_knob(tmp_path):
+    mega = SetupDevice(detected=DetectedDevice(index=3, name="Mega"),
+                       definition=mega_definition(0, 2, pushes=(True, True)))
+    *_, m = plan(tmp_path, extra=[mega])
+    assert m["com1_swap"][:2] == ("Mega", f"{m['com1_khz'][1]}:push")
+
+
 # ---------------------------------------------------------------- the rest of the panel
 
 

@@ -34,7 +34,14 @@ InputEvent = AxisMoved | ButtonChanged | HatMoved
 log = logging.getLogger(__name__)
 
 
-def parse_mobiflight_line(line: str, device: int, button_count: int, encoder_count: int) -> InputEvent | None:
+def push_button(button_count: int, encoder_count: int, encoder: int) -> int:
+    """Button index of an encoder's push: after the buttons and every encoder's inc and dec."""
+    return button_count + encoder_count * 2 + encoder
+
+
+def parse_mobiflight_line(
+    line: str, device: int, button_count: int, encoder_count: int, pushes: tuple[bool, ...] = (),
+) -> InputEvent | None:
     """Decode one line from the companion MobiFlight Mega sketch."""
     parts = line.strip().split(",")
     try:
@@ -48,6 +55,10 @@ def parse_mobiflight_line(line: str, device: int, button_count: int, encoder_cou
                 # Encoder buttons follow the regular button indices, inc then dec.
                 button = button_count + encoder * 2 + (0 if direction > 0 else 1)
                 return ButtonChanged(device, button, True)
+        elif len(parts) == 3 and parts[0] == "P":
+            encoder, pressed = int(parts[1]), int(parts[2])
+            if 0 <= encoder < min(encoder_count, len(pushes)) and pushes[encoder] and pressed in (0, 1):
+                return ButtonChanged(device, push_button(button_count, encoder_count, encoder), bool(pressed))
     except ValueError:
         pass
     if line.strip() and not line.startswith("READY,"):
@@ -66,6 +77,7 @@ class MobiFlightSerialInputSource:
         encoder_count: int = 2,
         baudrate: int = 115200,
         serial_connection=None,
+        pushes: tuple[bool, ...] = (),
     ):
         if not 0 <= button_count <= 32 or not 0 <= encoder_count <= 3:
             raise ValueError("MobiFlight Mega supports 0-32 buttons and 0-3 encoders")
@@ -77,6 +89,7 @@ class MobiFlightSerialInputSource:
         self._device = device
         self._button_count = button_count
         self._encoder_count = encoder_count
+        self._pushes = tuple(pushes)[:encoder_count]
         self._buffer = bytearray()
         self._ready = False
 
@@ -103,7 +116,7 @@ class MobiFlightSerialInputSource:
                         log.warning("ignoring MobiFlight input received before firmware handshake")
                         continue
                     event = parse_mobiflight_line(
-                        line, self._device, self._button_count, self._encoder_count
+                        line, self._device, self._button_count, self._encoder_count, self._pushes
                     )
                     if event is not None:
                         yield event
@@ -114,15 +127,19 @@ class MobiFlightSerialInputSource:
 
     def _accept_handshake(self, line: str) -> None:
         try:
-            _, version, buttons, encoders = line.strip().split(",")
-            actual = (int(version), int(buttons), int(encoders))
+            _, version, buttons, encoders, *mask = line.strip().split(",")
+            # Protocol 1 sketches had no encoder pushes.
+            actual = (int(buttons), int(encoders), int(mask[0]) if mask else 0)
+            if int(version) not in (1, 2) or len(mask) > 1:
+                raise ValueError(version)
         except ValueError as exc:
             raise ValueError(f"invalid MobiFlight firmware handshake: {line.rstrip()}") from exc
-        expected = (1, self._button_count, self._encoder_count)
+        expected = (self._button_count, self._encoder_count,
+                    sum(1 << i for i, pushed in enumerate(self._pushes) if pushed))
         if actual != expected:
             raise ValueError(
-                "MobiFlight firmware mismatch: expected protocol/buttons/encoders "
-                f"{expected}, got {actual}"
+                "MobiFlight firmware mismatch: expected buttons/encoders/encoder pushes "
+                f"{expected}, got {actual}. Upload the firmware again after changing the Mega pins."
             )
         self._ready = True
 

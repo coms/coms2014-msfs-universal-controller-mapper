@@ -244,23 +244,28 @@ the companion sketch at `src/msfs_mapper/data/firmware/mobiflight_mega/mobifligh
 (also included in the installed package). Configure button/encoder pins in the desktop GUI and
 close MobiFlight Connector before opening the Mega's COM port. The sketch reports button
 press/release and encoder turns over USB
-serial at 115200 baud. By default it uses 8 buttons on pins 22-29 and 2 encoders on pins 2/3 and
-18/19. The Mega supports up to 32 buttons and 3 encoders (the three interrupt-capable pin pairs
-are 2/3, 18/19, and 20/21).
-
-Pass counts matching the sketch when starting the mapper, for example:
-
-```powershell
-msfs-mapper run --mobiflight-port COM5 --mobiflight-buttons 8 --mobiflight-encoders 2 --dry-run
-```
+serial at 115200 baud. An encoder you can press is one control: give it a third pin for its push
+(`A, B, push`) and the push belongs to that knob, the way a radio knob's push swaps frequencies.
+Don't wire it as one of the separate buttons. By default the sketch reads 2 encoders on pins 2/3
+and 18/19 with their pushes on 22 and 23, and 8 separate buttons on pins 24-31. The Mega supports
+up to 32 separate buttons and 3 encoders (the three interrupt-capable pin pairs are 2/3, 18/19,
+and 20/21); a push can be any digital pin.
 
 Use **Configure Mega pins** in the desktop GUI to edit and save the wiring to
 `%USERPROFILE%\.msfs-mapper\mobiflight_mega.json`. Then run `upload_mobiflight.bat COM5` (or omit
 the port to be prompted). The script uses Arduino CLI from PATH or the copy bundled with Arduino
 IDE 2, generates a matching firmware header from the saved JSON, and uploads for an Arduino Mega
-2560. This script does not install Arduino IDE or its AVR board core. If you change the number of
-buttons or encoders, also pass matching `--mobiflight-buttons` and `--mobiflight-encoders` values
-when running the mapper.
+2560. This script does not install Arduino IDE or its AVR board core. Upload again after changing
+the pins.
+
+The mapper reads the same saved wiring when it starts:
+
+```powershell
+msfs-mapper run --mobiflight-port COM5 --dry-run
+```
+
+`--mobiflight-buttons` and `--mobiflight-encoders` still override the counts. If they don't match
+the uploaded sketch, the mapper says so and stops.
 
 The first version handles buttons and rotary encoders as mapper inputs; it does not support Mega
 analog inputs or drive displays/LEDs. Profiles for a Mega with different input counts are stored
