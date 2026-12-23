@@ -375,9 +375,12 @@ class App:
                 continue
             if is_board(d):
                 knobs = sum(c.kind == "encoder" for c in d.controls)
+                pushes = sum(c.id.endswith(":push") for c in d.controls)  # part of their knob, not buttons
+                buttons = len(d.controls) - knobs - pushes
+                summary = f"{knobs} free knobs" + (f" ({pushes} with push)" if pushes else "")
                 self.devices.insert("", "end", iid=str(i), values=(
                     d.detected.name, "MobiFlight", d.detected.guid.split("/ ")[-1], "Tested panel", d.position,
-                    f"{knobs} free knobs, {len(d.controls) - knobs} buttons"))
+                    summary + (f", {buttons} buttons" if buttons else "")))
                 continue
             catalog = f"{d.definition.manufacturer} {d.definition.name}".strip() if d.definition else "unknown"
             verified = sum(c.verified for c in d.controls)
